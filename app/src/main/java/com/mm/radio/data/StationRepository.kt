@@ -73,7 +73,26 @@ class StationRepository(private val context: Context) {
                     Log.w(TAG, "API returned no stations, keep current list")
                     return@Thread
                 }
-                val merged = merge(SeedStations.all, apiStations)
+                // 一直失效的内置台去掉：全部候选地址都被 Radio Browser 判定失效，
+                // 且上次刷新时也已失效（连续两次确认，避免一次误判删掉好台）。
+                // 只清确认失效的；API 没返回的台不作判断，留着。
+                val deadUrls = RadioBrowserApi.deadStreamUrls()
+                val deadOnce = prefs.getStringSet(KEY_DEAD_ONCE, emptySet())?.toSet() ?: emptySet()
+                val allDeadUuids = SeedStations.all.filter { s ->
+                    s.urls.isNotEmpty() && s.urls.all { normalizeUrl(it) in deadUrls }
+                }.map { it.uuid }.toSet()
+                val toRemove = allDeadUuids.intersect(deadOnce)
+                if (toRemove.isNotEmpty()) {
+                    // 收藏里也一起清掉，免得 喜欢 里留着点不开的空条目
+                    val favs = favorites().toMutableSet()
+                    if (favs.removeAll(toRemove)) {
+                        prefs.edit().putStringSet(KEY_FAVORITES, favs).apply()
+                    }
+                    Log.i(TAG, "Removed persistently dead seed stations: $toRemove")
+                }
+                prefs.edit().putStringSet(KEY_DEAD_ONCE, allDeadUuids).apply()
+                val seeds = SeedStations.all.filterNot { it.uuid in toRemove }
+                val merged = merge(seeds, apiStations)
                 stations = merged
                 saveCache(merged)
                 lastUpdated = System.currentTimeMillis()
@@ -263,6 +282,8 @@ class StationRepository(private val context: Context) {
         private const val TAG = "StationRepository"
         private const val KEY_FAVORITES = "favorites"
         private const val KEY_LAST_UPDATED = "last_updated"
+        /** 上次刷新时全部候选地址都被 Radio Browser 判定失效的内置台 uuid：连续两次才去掉，避免一次误判删掉好台。 */
+        private const val KEY_DEAD_ONCE = "dead_once_uuids"
         /** 台单刷新窗口：6 小时，锚点 00:00 / 06:00 / 12:00 / 18:00（2026-12-07 用户要求，从凌晨 00:00 开始）。
          *  判断不用流逝时长，见 isRefreshDue：上次成功刷新在最近一个整点边界之前才刷。 */
         const val REFRESH_INTERVAL_MS = 6L * 60 * 60 * 1000

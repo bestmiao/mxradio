@@ -44,13 +44,37 @@ object RadioBrowserApi {
         }
     }
 
+    /** 本次拉取中 Radio Browser 判定已失效的流地址（归一化后）：供合并时清掉一直失效的内置台。 */
+    private val deadUrls = LinkedHashSet<String>()
+
+    /** 本次 fetchAllStations() 拉到的失效流地址（快照）。 */
+    fun deadStreamUrls(): Set<String> = LinkedHashSet(deadUrls)
+
+    /** 流地址归一化（与 StationRepository.normalizeUrl 同规则）：host 小写 + 去协议/查询串/尾部斜杠，端口保留。 */
+    private fun normalizeDeadUrl(url: String): String {
+        val raw = url.trim().lowercase()
+        return try {
+            val u = java.net.URI(raw)
+            val host = u.host ?: return raw.substringAfter("://").split("?")[0].trimEnd('/')
+            val port = if (u.port != -1) ":${u.port}" else ""
+            val path = (u.path ?: "").trimEnd('/')
+            "$host$port$path"
+        } catch (e: Exception) {
+            raw.substringAfter("://").split("?")[0].trimEnd('/')
+        }
+    }
+
     /** 把一条 API 记录转成 Station；lastcheckok 必须为 1 才会保留。 */
     private fun parseStation(obj: org.json.JSONObject): Station? {
         return try {
-            if (obj.optInt("lastcheckok", 0) != 1) return null
+            val url = obj.optString("url_resolved").ifEmpty { obj.optString("url") }.trim()
+            if (obj.optInt("lastcheckok", 0) != 1) {
+                // 失效的流记下来：合并时据此清掉一直失效的内置台
+                if (url.isNotEmpty() && !url.contains("wsSession=")) deadUrls.add(normalizeDeadUrl(url))
+                return null
+            }
             val uuid = obj.optString("stationuuid").ifEmpty { return null }
             val name = obj.optString("name").trim().ifEmpty { return null }
-            val url = obj.optString("url_resolved").ifEmpty { obj.optString("url") }.trim()
             if (url.isEmpty()) return null
             // 单次会话令牌地址会过期，不能当备用源
             if (url.contains("wsSession=")) return null
@@ -223,6 +247,7 @@ object RadioBrowserApi {
 
     /** 一次拉全部分类（自动更新用）。 */
     fun fetchAllStations(): List<Station> {
+        deadUrls.clear()
         val list = ArrayList<Station>()
         list += fetchChineseStations()
         list += fetchEnglishStations()
