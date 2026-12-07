@@ -82,9 +82,9 @@ class MainActivity : AppCompatActivity() {
         // 顶栏版本号：跟随构建版本，不写死
         findViewById<TextView>(R.id.app_version).text = BuildConfig.VERSION_NAME
 
-        // 闹铃入口：标题栏右上角，点开进闹铃列表页
+        // 闹铃入口：标题栏右上角，点开进“定时与闹铃”页（2026-12-07 1.0.10 合并设计）
         findViewById<ImageButton>(R.id.alarm_button).setOnClickListener {
-            startActivity(Intent(this, AlarmListActivity::class.java))
+            startActivity(Intent(this, TimerAlarmActivity::class.java))
         }
 
         // 分类 chips：喜欢 / 中文 / 日韩 / 欧美 / 其他（没有“全部”，默认中文）

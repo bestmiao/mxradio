@@ -22,7 +22,7 @@
         android:paddingEnd="24dp"
         android:paddingBottom="24dp">
 
-        <!-- 顶栏：关闭 + 定时关闭（2026-12-07 1.0.10：中间“正在播放”去掉，左右按钮不动） -->
+        <!-- 顶栏：关闭（2026-12-07 1.0.10：定时入口移到主界面右上角，这里不再放定时按钮） -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -36,20 +36,6 @@
                 android:background="@drawable/bg_glass_card"
                 android:contentDescription="关闭"
                 android:src="@drawable/ic_close" />
-
-            <!-- 占位，把定时按钮顶到右端 -->
-            <View
-                android:layout_width="0dp"
-                android:layout_height="0dp"
-                android:layout_weight="1" />
-
-            <ImageButton
-                android:id="@+id/detail_sleep_timer"
-                android:layout_width="44dp"
-                android:layout_height="44dp"
-                android:background="@drawable/bg_glass_card"
-                android:contentDescription="定时关闭"
-                android:src="@drawable/ic_timer" />
         </LinearLayout>
 
         <!-- 大封面 -->
@@ -118,16 +104,6 @@
             android:maxLines="1"
             android:textColor="@color/text_secondary"
             android:textSize="12sp" />
-
-        <TextView
-            android:id="@+id/detail_timer_text"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:gravity="center"
-            android:textColor="@color/accent"
-            android:textSize="12sp"
-            android:visibility="gone" />
 
         <!-- 播放控制：上一台 / 播放暂停 / 下一台 -->
         <LinearLayout

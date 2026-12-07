@@ -35,7 +35,7 @@
             android:theme="@style/Theme.MusicRadio" />
 
         <activity
-            android:name=".AlarmListActivity"
+            android:name=".TimerAlarmActivity"
             android:exported="false"
             android:theme="@style/Theme.MusicRadio" />
 
