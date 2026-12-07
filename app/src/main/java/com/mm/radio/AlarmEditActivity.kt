@@ -123,6 +123,18 @@ class AlarmEditActivity : AppCompatActivity() {
         minutePicker.maxValue = 59
         minutePicker.displayedValues = Array(60) { "%02d".format(it) }
         minutePicker.wrapSelectorWheel = true
+        // 时间数字加深：NumberPicker 上下两行默认很淡，在白卡片上几乎看不见（2026-12-07 真机反馈）。
+        // 直接改内部滚轮画笔的颜色，任何主题下都一样深；淡化是画笔透明度，底色深了上下行就是深灰、能看清。
+        for (picker in listOf(hourPicker, minutePicker)) {
+            try {
+                val field = NumberPicker::class.java.getDeclaredField("mSelectorWheelPaint")
+                field.isAccessible = true
+                (field.get(picker) as? android.graphics.Paint)?.color =
+                    ContextCompat.getColor(this, R.color.text_primary)
+            } catch (_: Exception) {
+                // 不同系统版本字段名可能不同，失败就保持默认
+            }
+        }
     }
 
     /** 电台列表：仓库的全部电台；编辑的闹铃所选的台如果已不在台单里（下架了），
