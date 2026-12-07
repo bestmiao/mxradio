@@ -19,6 +19,8 @@ object PlayerState {
         val lastUpdatedText: String = "",
         val trackTitle: String? = null, // 当前曲名（流里的 ICY/ID3 标题识别到才有）
         val trackArtist: String? = null, // 当前歌手（能解析到才有）
+        val waitingForNetwork: Boolean = false, // 断网等待恢复中（有台在等续播）
+        val sleepTimerEndMs: Long = 0L, // 定时关闭到期时间（elapsedRealtime 毫秒）；0 = 没定
     ) {
         /** 当前曲目显示文本，如 "周杰伦 - 晴天"；只有歌名时只显示歌名；没识别到为 null。 */
         val trackText: String?

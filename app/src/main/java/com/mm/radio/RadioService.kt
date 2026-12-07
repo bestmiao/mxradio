@@ -6,9 +6,14 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.media3.common.AudioAttributes
@@ -24,6 +29,8 @@ import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import androidx.media3.session.SessionResult
+import com.google.common.util.concurrent.ListenableFuture
 import com.mm.radio.data.ArtworkLoader
 import com.mm.radio.data.RadioBrowserApi
 import com.mm.radio.data.StationRepository
@@ -66,6 +73,16 @@ class RadioService : MediaSessionService() {
     /** ICY 垃圾标题防循环：上次处理过的垃圾标题 + 时间（同一标题 120 秒内只处理一次）。 */
     private var lastIcyRevertTitle: String? = null
     private var lastIcyRevertMs = 0L
+    /** 断网等待恢复：网络断了且播着的时候进入，等网络回来自动续播（不用打开 APP）。 */
+    private var waitingForNetwork = false
+    /** 断网时播着（用户本意在听）→ 网络回来才自动续播；用户自己暂停/定时停播时为 false。 */
+    private var resumeOnReconnect = false
+    private var connectivityManager: ConnectivityManager? = null
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    /** 定时关闭：到期时间（elapsedRealtime 毫秒）；0 = 没定。倒计时跑在 Service 里，黑屏/后台也生效。 */
+    private var sleepTimerEndMs = 0L
+    private var sleepTimerRunnable: Runnable? = null
+    private var sleepTimerTickRunnable: Runnable? = null
 
     companion object {
         private const val TAG = "RadioService"
@@ -73,6 +90,9 @@ class RadioService : MediaSessionService() {
         const val ACTION_TOGGLE = "com.mm.radio.TOGGLE"
         const val ACTION_NEXT_STATION = "com.mm.radio.NEXT_STATION"
         const val ACTION_PREV_STATION = "com.mm.radio.PREV_STATION"
+        const val ACTION_SET_SLEEP_TIMER = "com.mm.radio.SET_SLEEP_TIMER"
+        const val ACTION_CANCEL_SLEEP_TIMER = "com.mm.radio.CANCEL_SLEEP_TIMER"
+        const val EXTRA_SLEEP_MINUTES = "sleep_minutes"
         const val EXTRA_UUID = "uuid"
         const val EXTRA_NAME = "name"
         const val EXTRA_CATEGORY = "category"
@@ -126,8 +146,124 @@ class RadioService : MediaSessionService() {
             .build().apply {
                 addListener(playerListener)
             }
-        mediaSession = MediaSession.Builder(this, player!!).build()
+        mediaSession = MediaSession.Builder(this, player!!)
+            .setCallback(sessionCallback)
+            .build()
+        registerNetworkCallback()
         Log.i(TAG, "Service created")
+    }
+
+    /**
+     * 断网自动续播（2026-12-07 用户反馈：进电梯断网后暂停，出电梯有网了也不续播，
+     * 必须打开 APP 才播）。根因：断网时播放器报错/超时，旧逻辑一路换源换台最后停掉，
+     * Service 里没有任何东西在等网络回来。修法：网络断了且播着时不换源、不停掉，
+     * 只停住等着；网络一回来就自动从同一台同一源续播。
+     * 回调跑在主线程（registerDefaultNetworkCallback 传 main Handler），后台/锁屏也生效。
+     */
+    private fun registerNetworkCallback() {
+        connectivityManager =
+            getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        val cm = connectivityManager ?: return
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                maybeResumeOnNetwork()
+            }
+
+            override fun onCapabilitiesChanged(
+                network: Network,
+                capabilities: NetworkCapabilities,
+            ) {
+                // 刚连上时可能还没真正通网（没 VALIDATED）；能力变了再判断一次。
+                maybeResumeOnNetwork()
+            }
+
+            override fun onLost(network: Network) {
+                // 只是记一笔“断网时播着”；真正进等待态由播放器报错/超时那条路决定
+                // （断网瞬间播放器可能还在用 120 秒缓冲继续播，没必要立刻停）。
+                val p = player
+                if (currentStation != null && p != null &&
+                    (p.isPlaying || p.playbackState == Player.STATE_BUFFERING)
+                ) {
+                    resumeOnReconnect = true
+                    Log.i(TAG, "Network lost while playing ${currentStation?.name}")
+                }
+            }
+        }
+        networkCallback = cb
+        try {
+            val request = NetworkRequest.Builder()
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .build()
+            cm.registerNetworkCallback(request, cb, mainHandler)
+        } catch (e: Exception) {
+            Log.w(TAG, "register network callback failed: ${e.message}")
+            networkCallback = null
+        }
+    }
+
+    private fun unregisterNetworkCallback() {
+        try {
+            networkCallback?.let { connectivityManager?.unregisterNetworkCallback(it) }
+        } catch (e: Exception) {
+            Log.w(TAG, "unregister network callback failed: ${e.message}")
+        }
+        networkCallback = null
+    }
+
+    /** 当前有没有能上网的网络（只看系统状态，不测速）。 */
+    private fun isNetworkAvailable(): Boolean {
+        val cm = connectivityManager ?: return false
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
+
+    /** 网络是不是已经真正通了（连上 + 校验通过）。 */
+    private fun isNetworkValidated(): Boolean {
+        val cm = connectivityManager ?: return false
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    }
+
+    /** 网络回来了：如果正等着续播，就从同一台同一源续播（不用打开 APP）。 */
+    private fun maybeResumeOnNetwork() {
+        if (!waitingForNetwork || !resumeOnReconnect) return
+        if (currentStation == null) return
+        if (!isNetworkValidated()) return // 刚连上还没通，等 onCapabilitiesChanged 再试
+        Log.i(TAG, "Network back, auto-resuming ${currentStation?.name}")
+        resumeFromWaiting()
+    }
+
+    /** 断网且播着：停住等着（不换源、不切台、不报“全部播不了”），留着当前台等网络回来。 */
+    private fun enterWaitingForNetwork() {
+        val station = currentStation ?: return
+        cancelReadyTimeout()
+        // 先立标记再停播放器：stop() 会触发 onIsPlayingChanged(false)，标记在前才不会被它清掉。
+        waitingForNetwork = true
+        resumeOnReconnect = true
+        player?.stop()
+        PlayerState.update {
+            it.copy(isPlaying = false, isBuffering = false, waitingForNetwork = true)
+        }
+        Log.i(TAG, "Waiting for network to resume ${station.name}")
+    }
+
+    /** 从等待态续播：同一台、同一源先试；这源不行再走正常换源链。 */
+    private fun resumeFromWaiting() {
+        val station = currentStation ?: return
+        waitingForNetwork = false
+        resumeOnReconnect = false
+        PlayerState.update { it.copy(waitingForNetwork = false) }
+        Log.i(TAG, "Resuming ${station.name} from source ${candidateIndex + 1}")
+        trySource(candidateIndex)
+    }
+
+    /** 用户主动停等（通知栏/详情页按了暂停、切台、停播）：取消等待，之后网络回来也不续播。 */
+    private fun cancelWaiting() {
+        if (!waitingForNetwork && !resumeOnReconnect) return
+        waitingForNetwork = false
+        resumeOnReconnect = false
+        PlayerState.update { it.copy(waitingForNetwork = false) }
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? =
@@ -152,6 +288,11 @@ class RadioService : MediaSessionService() {
             ACTION_TOGGLE -> togglePlayPause()
             ACTION_NEXT_STATION -> playAdjacent(1)
             ACTION_PREV_STATION -> playAdjacent(-1)
+            ACTION_SET_SLEEP_TIMER -> {
+                val minutes = intent.getIntExtra(EXTRA_SLEEP_MINUTES, 0)
+                if (minutes > 0) setSleepTimer(minutes)
+            }
+            ACTION_CANCEL_SLEEP_TIMER -> cancelSleepTimer()
         }
         return START_STICKY
     }
@@ -162,6 +303,9 @@ class RadioService : MediaSessionService() {
             PlayerState.update { it.copy(error = "该电台没有可用地址") }
             return
         }
+        // 手动选台：重新开始一轮；断网等待也清掉（用户自己动手了，不用自动续播那套）
+        waitingForNetwork = false
+        resumeOnReconnect = false
         currentStation = station
         candidates = station.urls
         candidateIndex = 0
@@ -176,7 +320,7 @@ class RadioService : MediaSessionService() {
             it.copy(
                 station = station, isPlaying = false, isBuffering = true,
                 sourceIndex = 0, sourceCount = candidates.size,
-                trackTitle = null, trackArtist = null
+                trackTitle = null, trackArtist = null, waitingForNetwork = false
             )
         }
         trySource(0)
@@ -269,6 +413,16 @@ class RadioService : MediaSessionService() {
     }
 
     fun togglePlayPause() {
+        // 等待网络时按了播放/暂停：有网就立刻续播，没网就当用户主动停掉（之后不自动续）。
+        if (waitingForNetwork) {
+            if (isNetworkAvailable()) {
+                resumeFromWaiting()
+            } else {
+                cancelWaiting()
+                PlayerState.update { it.copy(isPlaying = false, isBuffering = false) }
+            }
+            return
+        }
         val p = player ?: return
         if (p.isPlaying) {
             p.pause()
@@ -279,16 +433,65 @@ class RadioService : MediaSessionService() {
 
     fun stop() {
         cancelReadyTimeout()
+        cancelSleepTimer()
+        waitingForNetwork = false
+        resumeOnReconnect = false
         player?.stop()
         currentStation = null
         canonicalMetadata = null
         PlayerState.update {
             it.copy(
                 station = null, isPlaying = false, isBuffering = false,
-                trackTitle = null, trackArtist = null
+                trackTitle = null, trackArtist = null, waitingForNetwork = false
             )
         }
         RadioWidgetProvider.updateAll(this)
+    }
+
+    /**
+     * 定时关闭（晚上听着入睡用）：到点彻底停播。倒计时跑在 Service 的主线程 Handler 上，
+     * 屏幕关了、APP 切后台了照样到点停；进程被系统杀了定时也跟着没了（可接受）。
+     * 定时停播算用户停播：resumeOnReconnect 置 false，之后网络回来也不续播。
+     */
+    fun setSleepTimer(minutes: Int) {
+        cancelSleepTimer()
+        sleepTimerEndMs = SystemClock.elapsedRealtime() + minutes * 60_000L
+        val endMs = sleepTimerEndMs
+        val expiry = Runnable { stopBySleepTimer() }
+        sleepTimerRunnable = expiry
+        mainHandler.postDelayed(expiry, minutes * 60_000L)
+        // 每 30 秒推一次状态，让详情页的剩余时间刷新。
+        val tick = object : Runnable {
+            override fun run() {
+                if (sleepTimerEndMs == 0L) return
+                PlayerState.update { it.copy(sleepTimerEndMs = endMs) }
+                sleepTimerTickRunnable = this
+                mainHandler.postDelayed(this, 30_000L)
+            }
+        }
+        sleepTimerTickRunnable = tick
+        mainHandler.postDelayed(tick, 30_000L)
+        PlayerState.update { it.copy(sleepTimerEndMs = endMs) }
+        Log.i(TAG, "Sleep timer set: $minutes min")
+    }
+
+    fun cancelSleepTimer() {
+        sleepTimerRunnable?.let { mainHandler.removeCallbacks(it) }
+        sleepTimerRunnable = null
+        sleepTimerTickRunnable?.let { mainHandler.removeCallbacks(it) }
+        sleepTimerTickRunnable = null
+        if (sleepTimerEndMs != 0L) {
+            sleepTimerEndMs = 0L
+            PlayerState.update { it.copy(sleepTimerEndMs = 0L) }
+        }
+    }
+
+    private fun stopBySleepTimer() {
+        Log.i(TAG, "Sleep timer expired, stopping playback")
+        // 定时停播 = 用户停播：网络回来也不续播；正在等网也一并取消。
+        resumeOnReconnect = false
+        waitingForNetwork = false
+        stop()
     }
 
     /** 规范元数据：标题永远是台名（不让流里的 ICY 标题盖掉），封面是台 logo 或 APP 图标。 */
@@ -376,7 +579,12 @@ class RadioService : MediaSessionService() {
     private fun trySource(index: Int) {
         val p = player ?: return
         if (index >= candidates.size) {
-            // 一个台的全部候选都失败：自动切到列表里的下一个台继续播；
+            // 一个台的全部候选都失败：断网了就停住等网，别继续切台、别报“全部播不了”。
+            if (!isNetworkAvailable() && currentStation != null) {
+                enterWaitingForNetwork()
+                return
+            }
+            // 自动切到列表里的下一个台继续播；
             // 整张台单都试过一遍才停，并在通知栏提示。
             // （全在 Service 里跑：onPlayerError / 8 秒 READY 超时都挂在 Service 的
             // 播放器上，后台、锁屏、切到别的 APP 时照样触发，不依赖界面。）
@@ -428,6 +636,12 @@ class RadioService : MediaSessionService() {
         val r = Runnable {
             val p = player ?: return@Runnable
             if (p.playbackState != Player.STATE_READY) {
+                // 8 秒没 READY：断网了就停住等网，别换源。
+                if (!isNetworkAvailable() && currentStation != null) {
+                    Log.w(TAG, "Source ${candidateIndex + 1} not READY and network down, waiting")
+                    enterWaitingForNetwork()
+                    return@Runnable
+                }
                 Log.w(TAG, "Source ${candidateIndex + 1} not READY in ${READY_TIMEOUT_MS}ms, trying next")
                 trySource(candidateIndex + 1)
             }
@@ -439,6 +653,29 @@ class RadioService : MediaSessionService() {
     private fun cancelReadyTimeout() {
         readyTimeout?.let { mainHandler.removeCallbacks(it) }
         readyTimeout = null
+    }
+
+    /**
+     * 播放/暂停的意图跟踪：通知栏、详情页、锁屏的播放暂停都走 MediaSession，
+     * 以 COMMAND_PLAY_PAUSE 命令进来。等待网络时按了播放：有网就立刻从同一源续播；
+     * 没网就留在等待态（播放器停着，按暂停没有意义——按钮显示的就是播放）。
+     * 用户自己按暂停的“不再续播”由 onIsPlayingChanged 里记（见下）。
+     */
+    private val sessionCallback = object : MediaSession.Callback {
+        override fun onPlayerCommandRequest(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            playerCommand: Int,
+        ): Int {
+            if (playerCommand == Player.COMMAND_PLAY_PAUSE && waitingForNetwork) {
+                if (isNetworkAvailable()) {
+                    resumeFromWaiting()
+                }
+            }
+            return super<MediaSession.Callback>.onPlayerCommandRequest(
+                session, controller, playerCommand
+            )
+        }
     }
 
     private val playerListener = object : Player.Listener {
@@ -455,9 +692,13 @@ class RadioService : MediaSessionService() {
                 }
                 Player.STATE_IDLE, Player.STATE_ENDED -> {
                     if (state == Player.STATE_ENDED) {
-                        // 直播流不该结束；当作断流，换源重试
+                        // 直播流不该结束；当作断流，换源重试（断网了就等网，不换源）
                         Log.w(TAG, "Stream ended unexpectedly, trying next source")
-                        trySource(candidateIndex + 1)
+                        if (!isNetworkAvailable() && currentStation != null) {
+                            enterWaitingForNetwork()
+                        } else {
+                            trySource(candidateIndex + 1)
+                        }
                     }
                 }
             }
@@ -465,6 +706,11 @@ class RadioService : MediaSessionService() {
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            // 用户自己按了暂停（或耳机拔出/电话打断丢了音频焦点）→ 之后网络回来也不续播。
+            // 等待网络时播放器本来就是停的，这里的 false 不是用户暂停，别清标记。
+            if (!isPlaying && !waitingForNetwork) {
+                resumeOnReconnect = false
+            }
             PlayerState.update { it.copy(isPlaying = isPlaying, isBuffering = false) }
             RadioWidgetProvider.updateAll(this@RadioService)
         }
@@ -504,6 +750,11 @@ class RadioService : MediaSessionService() {
 
         override fun onPlayerError(error: PlaybackException) {
             Log.w(TAG, "Player error on source ${candidateIndex + 1}: ${error.message}")
+            // 断网了就停住等网，不一路换源换台耗掉整张台单。
+            if (!isNetworkAvailable() && currentStation != null) {
+                enterWaitingForNetwork()
+                return
+            }
             // 自动换下一个源
             trySource(candidateIndex + 1)
         }
@@ -511,6 +762,8 @@ class RadioService : MediaSessionService() {
 
     override fun onDestroy() {
         cancelReadyTimeout()
+        cancelSleepTimer()
+        unregisterNetworkCallback()
         mediaSession?.release()
         player?.release()
         mediaSession = null

@@ -316,6 +316,7 @@ class MainActivity : AppCompatActivity() {
             "源 1/1"
         }
         val playingText = when {
+            state.waitingForNetwork -> "等待网络恢复… · $sourceText"
             state.isBuffering -> "正在连接… · $sourceText"
             state.isPlaying -> "正在播放 · $sourceText"
             else -> "已暂停 · $sourceText"

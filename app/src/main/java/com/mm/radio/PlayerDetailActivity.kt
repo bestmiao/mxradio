@@ -4,11 +4,13 @@ import android.content.ComponentName
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.View
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
@@ -35,9 +37,16 @@ class PlayerDetailActivity : AppCompatActivity() {
     private lateinit var nameView: TextView
     private lateinit var subtitleView: TextView
     private lateinit var sourceView: TextView
+    private lateinit var timerTextView: TextView
+    private lateinit var timerBtn: ImageButton
     private lateinit var playPauseBtn: ImageButton
     private lateinit var favIconView: ImageView
     private lateinit var favTextView: TextView
+
+    companion object {
+        /** 定时关闭可选时长（分钟）。 */
+        private val SLEEP_TIMER_PRESETS = intArrayOf(15, 30, 60, 90)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -49,11 +58,14 @@ class PlayerDetailActivity : AppCompatActivity() {
         nameView = findViewById(R.id.detail_name)
         subtitleView = findViewById(R.id.detail_subtitle)
         sourceView = findViewById(R.id.detail_source)
+        timerTextView = findViewById(R.id.detail_timer_text)
+        timerBtn = findViewById(R.id.detail_sleep_timer)
         playPauseBtn = findViewById(R.id.detail_play_pause)
         favIconView = findViewById(R.id.detail_fav_icon)
         favTextView = findViewById(R.id.detail_fav_text)
 
         findViewById<View>(R.id.detail_close).setOnClickListener { finish() }
+        timerBtn.setOnClickListener { showSleepTimerDialog() }
         playPauseBtn.setOnClickListener {
             mediaController?.let { if (it.isPlaying) it.pause() else it.play() }
         }
@@ -106,11 +118,23 @@ class PlayerDetailActivity : AppCompatActivity() {
             "源 1/1"
         }
         val playingText = when {
+            state.waitingForNetwork -> "等待网络恢复… · $sourceText"
             state.isBuffering -> "正在连接… · $sourceText"
             state.isPlaying -> "正在播放 · $sourceText"
             else -> "已暂停 · $sourceText"
         }
         sourceView.text = "$playingText · ${RadioService.updatedText(repository.lastUpdated)}"
+        // 定时关闭：有定时就显示剩余时间，时钟按钮变红；没定时就隐藏。
+        val remainingMs = state.sleepTimerEndMs - SystemClock.elapsedRealtime()
+        if (state.sleepTimerEndMs > 0L && remainingMs > 0L) {
+            val remainingMin = ((remainingMs + 59_999L) / 60_000L).toInt()
+            timerTextView.text = "定时关闭：$remainingMin 分钟后停止"
+            timerTextView.visibility = View.VISIBLE
+            timerBtn.setColorFilter(ContextCompat.getColor(this, R.color.accent))
+        } else {
+            timerTextView.visibility = View.GONE
+            timerBtn.setColorFilter(ContextCompat.getColor(this, R.color.text_secondary))
+        }
         playPauseBtn.setImageResource(
             if (state.isPlaying) R.drawable.ic_pause else R.drawable.ic_play
         )
@@ -152,6 +176,36 @@ class PlayerDetailActivity : AppCompatActivity() {
         val fav = !repository.isFavorite(station.uuid)
         repository.setFavorite(station.uuid, fav)
         Toast.makeText(this, if (fav) "已收藏" else "已取消收藏", Toast.LENGTH_SHORT).show()
+    }
+
+    /** 定时关闭选择框：15 / 30 / 60 / 90 分钟；已定时时可取消。 */
+    private fun showSleepTimerDialog() {
+        val hasTimer = PlayerState.state.value.sleepTimerEndMs > 0L
+        val items = mutableListOf<String>()
+        SLEEP_TIMER_PRESETS.forEach { items.add("${it}分钟后停止") }
+        if (hasTimer) items.add("取消定时")
+        AlertDialog.Builder(this)
+            .setTitle("定时关闭")
+            .setItems(items.toTypedArray()) { _, which ->
+                if (hasTimer && which == items.size - 1) {
+                    sendServiceAction(RadioService.ACTION_CANCEL_SLEEP_TIMER)
+                    Toast.makeText(this, "已取消定时", Toast.LENGTH_SHORT).show()
+                } else {
+                    val minutes = SLEEP_TIMER_PRESETS[which]
+                    val intent = Intent(this, RadioService::class.java).apply {
+                        action = RadioService.ACTION_SET_SLEEP_TIMER
+                        putExtra(RadioService.EXTRA_SLEEP_MINUTES, minutes)
+                    }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        startForegroundService(intent)
+                    } else {
+                        startService(intent)
+                    }
+                    Toast.makeText(this, "已设置 ${minutes}分钟后停止", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton("关闭", null)
+            .show()
     }
 
     override fun onDestroy() {
