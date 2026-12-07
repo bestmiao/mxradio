@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.MusicRadio" parent="Theme.Material3.DayNight.NoActionBar">
+    <style name="Theme.MusicRadio" parent="Theme.Material3.Light.NoActionBar">
+        <!-- 固定浅色主题：APP 背景是固定的浅色渐变、文字是固定深色，DayNight 跟随系统深色时
+             ?attr/colorControlNormal 会变白，导致闹铃/关闭/上下台图标在浅色背景上看不见（2026-12-07 真机反馈） -->
         <item name="colorPrimary">@color/accent</item>
         <item name="colorPrimaryDark">@color/accent</item>
         <item name="colorAccent">@color/accent</item>

@@ -151,6 +151,8 @@ class PlayerDetailActivity : AppCompatActivity() {
         val station = PlayerState.state.value.station ?: return
         val fav = !repository.isFavorite(station.uuid)
         repository.setFavorite(station.uuid, fav)
+        // 立即刷新红心图标和文字：只改仓库不发 PlayerState，updateUi 不会自动跑，不补这行红心就一直不变（2026-12-07 真机反馈）
+        updateUi(PlayerState.state.value)
         Toast.makeText(this, if (fav) "已加入喜欢" else "已取消喜欢", Toast.LENGTH_SHORT).show()
     }
 
