@@ -67,7 +67,6 @@ class StationAdapter(
         val name: TextView = view.findViewById(R.id.station_name)
         val subtitle: TextView = view.findViewById(R.id.station_subtitle)
         val equalizer: EqualizerView = view.findViewById(R.id.station_equalizer)
-        val chevron: TextView = view.findViewById(R.id.station_chevron)
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
@@ -113,12 +112,10 @@ class StationAdapter(
             holder.itemView.setBackgroundResource(R.drawable.bg_glass_playing)
             holder.equalizer.visibility = View.VISIBLE
             holder.equalizer.setAnimating(isPlaying)
-            holder.chevron.visibility = View.GONE
         } else {
             holder.itemView.setBackgroundResource(R.drawable.bg_glass_card)
             holder.equalizer.visibility = View.GONE
             holder.equalizer.setAnimating(false)
-            holder.chevron.visibility = View.VISIBLE
         }
         // 液态玻璃按压：轻按时整行微微缩小（0.97），松开带一点回弹，模拟玻璃的柔软感
         holder.itemView.setOnTouchListener { v, event ->

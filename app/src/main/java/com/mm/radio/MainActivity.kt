@@ -69,10 +69,9 @@ class MainActivity : AppCompatActivity() {
         repository = StationRepository(applicationContext)
         requestNotificationPermission()
 
-        // 列表：点一个台就播，并打开播放详情页
+        // 列表：点一个台就只播，不进详情页（详情页从底部播放条点进去）
         adapter = StationAdapter { station ->
             playStation(station)
-            startActivity(Intent(this, PlayerDetailActivity::class.java))
         }
         findViewById<RecyclerView>(R.id.station_list).apply {
             layoutManager = LinearLayoutManager(this@MainActivity)
