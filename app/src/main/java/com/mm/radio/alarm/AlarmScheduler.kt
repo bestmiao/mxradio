@@ -37,7 +37,14 @@ object AlarmScheduler {
             context, alarm.id, showIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        am.setAlarmClock(AlarmManager.AlarmClockInfo(trigger, showPi), firePi)
+        try {
+            am.setAlarmClock(AlarmManager.AlarmClockInfo(trigger, showPi), firePi)
+        } catch (e: SecurityException) {
+            // 兜底：万一精确闹铃权限没拿到（旧版本升级、个别系统），也别崩溃，
+            // 改用非精确闹铃（可能晚几分钟响），并记一条日志。
+            android.util.Log.w("AlarmScheduler", "setAlarmClock denied, fallback to inexact: ${e.message}")
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, trigger, firePi)
+        }
     }
 
     fun cancel(context: Context, alarmId: Int) {

@@ -10,6 +10,10 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- 闹铃：开机后重新排程 -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- 闹铃：setAlarmClock 精确触发。Android 16 上不声明这个会直接抛 SecurityException 崩溃
+         （2026-12-07 真机：OnePlus Android 16 上保存闹铃崩溃，FATAL EXCEPTION）。
+         USE_EXACT_ALARM 是普通权限，声明即自动授予，不用运行时申请；闹铃是 APP 的核心功能，符合用途。 -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
 
     <application
         android:allowBackup="true"
