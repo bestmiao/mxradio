@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 闹铃选台：未选中的空心圆圈（选中时显示红色 ✓，见 item_alarm_station）。 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="oval">
+    <stroke
+        android:width="2dp"
+        android:color="#C8C8D0" />
+    <solid android:color="@android:color/transparent" />
+</shape>

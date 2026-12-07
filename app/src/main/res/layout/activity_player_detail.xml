@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 播放详情页（点电台 / 点底部播放条进入）：大封面 + 台名 + 播放控制 + 收藏。 -->
+<!-- 播放详情页（点电台 / 点底部播放条进入）：大封面 + 台名 + 播放控制 + 喜欢。 -->
 <LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
@@ -22,7 +22,7 @@
         android:paddingEnd="24dp"
         android:paddingBottom="24dp">
 
-        <!-- 顶栏：关闭 + 正在播放 -->
+        <!-- 顶栏：关闭 + 定时关闭（2026-12-07 1.0.10：中间“正在播放”去掉，左右按钮不动） -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -37,14 +37,11 @@
                 android:contentDescription="关闭"
                 android:src="@drawable/ic_close" />
 
-            <TextView
+            <!-- 占位，把定时按钮顶到右端 -->
+            <View
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:gravity="center"
-                android:text="正在播放"
-                android:textColor="@color/text_secondary"
-                android:textSize="13sp" />
+                android:layout_height="0dp"
+                android:layout_weight="1" />
 
             <ImageButton
                 android:id="@+id/detail_sleep_timer"
@@ -168,7 +165,7 @@
                 android:src="@drawable/ic_skip_next" />
         </LinearLayout>
 
-        <!-- 收藏 -->
+        <!-- 喜欢（2026-12-07 1.0.10：收藏改名喜欢） -->
         <LinearLayout
             android:id="@+id/detail_fav_row"
             android:layout_width="match_parent"
@@ -195,7 +192,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="12dp"
                 android:layout_weight="1"
-                android:text="收藏这个电台"
+                android:text="加入喜欢"
                 android:textColor="@color/text_primary"
                 android:textSize="15sp"
                 android:textStyle="bold" />

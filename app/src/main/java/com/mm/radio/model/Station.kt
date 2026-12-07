@@ -43,7 +43,7 @@ data class Station(
         const val CAT_JP_KR = "日韩"
         const val CAT_WESTERN = "欧美"
         const val CAT_OTHER = "其他"
-        const val CAT_FAVORITE = "收藏"
+        const val CAT_FAVORITE = "喜欢"
 
         /** “高音质”角标的显示阈值（仅展示用，不再是入选规则——码率硬规则已于 2026-12-06 取消）。 */
         const val MIN_BITRATE_KBPS = 128

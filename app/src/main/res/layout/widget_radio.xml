@@ -51,11 +51,13 @@
             android:textSize="12sp" />
     </LinearLayout>
 
+    <!-- 上一台/下一台：背景必须用实实在在的 drawable，不能用 ?attr 主题属性——
+         桌面启动器加载小部件时解析不了主题属性，会直接加载失败（2026-12-07 1.0.10 修） -->
     <ImageButton
         android:id="@+id/widget_prev"
         android:layout_width="40dp"
         android:layout_height="40dp"
-        android:background="?attr/selectableItemBackgroundBorderless"
+        android:background="@drawable/bg_glass_card"
         android:contentDescription="上一台"
         android:src="@drawable/ic_skip_previous"
         android:tint="#1A1A1A" />
@@ -73,7 +75,7 @@
         android:id="@+id/widget_next"
         android:layout_width="40dp"
         android:layout_height="40dp"
-        android:background="?attr/selectableItemBackgroundBorderless"
+        android:background="@drawable/bg_glass_card"
         android:contentDescription="下一台"
         android:src="@drawable/ic_skip_next"
         android:tint="#1A1A1A" />

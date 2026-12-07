@@ -32,7 +32,7 @@ import com.mm.radio.ui.StationAdapter
 import kotlinx.coroutines.launch
 
 /**
- * 主界面：分类 chips（中文/日韩/欧美/其他/收藏，默认中文）
+ * 主界面：分类 chips（喜欢/中文/日韩/欧美/其他，默认中文）
  * + 电台列表 + 底部播放条。没有搜索功能（用户要求取消）。
  * 码率筛选已取消（2026-12-06 用户不再要求码率）；台行里仍显示码率。
  */
@@ -42,7 +42,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var adapter: StationAdapter
     private var mediaController: MediaController? = null
 
-    private var currentCategory = Station.CAT_MANDARIN
+    private var currentCategory = Station.CAT_FAVORITE
 
     /** 一个分类 chip：标题居中（2026-12-07 1.0.9：勾已取消，红底即选中）。 */
     private class ChipView(
@@ -82,14 +82,20 @@ class MainActivity : AppCompatActivity() {
         // 顶栏版本号：跟随构建版本，不写死
         findViewById<TextView>(R.id.app_version).text = BuildConfig.VERSION_NAME
 
-        // 分类 chips：中文 / 日韩 / 欧美 / 其他 / 收藏（没有“全部”，默认中文）
+        // 闹铃入口：标题栏右上角，点开进闹铃列表页
+        findViewById<ImageButton>(R.id.alarm_button).setOnClickListener {
+            startActivity(Intent(this, AlarmListActivity::class.java))
+        }
+
+        // 分类 chips：喜欢 / 中文 / 日韩 / 欧美 / 其他（没有“全部”，默认中文）
+        // 2026-12-07 1.0.10：收藏改名“喜欢”，移到第一个
         // 2026-12-07：5 个标题等宽铺满，左右两端与下方电台列表对齐，不超出白框
         // 标题必须各自居中：2026-12-07 1.0.9 取消了选中勾（勾会挤到标题上把字往右顶，
         // 真机截图确认），红底即选中；标题 TextView 在 FrameLayout 里居中。
         val chipGroup = findViewById<LinearLayout>(R.id.category_chips)
         val categories = listOf(
-            Station.CAT_MANDARIN, Station.CAT_JP_KR, Station.CAT_WESTERN,
-            Station.CAT_OTHER, Station.CAT_FAVORITE
+            Station.CAT_FAVORITE, Station.CAT_MANDARIN, Station.CAT_JP_KR,
+            Station.CAT_WESTERN, Station.CAT_OTHER
         )
         val density = resources.displayMetrics.density
         for ((i, cat) in categories.withIndex()) {
@@ -162,7 +168,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
-        applyFilter() // 从收藏回来刷新
+        applyFilter() // 从喜欢回来刷新
     }
 
     private fun connectMediaController() {
@@ -264,7 +270,7 @@ class MainActivity : AppCompatActivity() {
         repository.setFavorite(station.uuid, fav)
         updateFavIcon(station.uuid)
         if (currentCategory == Station.CAT_FAVORITE) applyFilter()
-        Toast.makeText(this, if (fav) "已收藏" else "已取消收藏", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, if (fav) "已加入喜欢" else "已取消喜欢", Toast.LENGTH_SHORT).show()
     }
 
     private fun updateFavIcon(uuid: String) {

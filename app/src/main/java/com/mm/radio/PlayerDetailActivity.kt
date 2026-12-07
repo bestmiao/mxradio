@@ -25,7 +25,7 @@ import kotlinx.coroutines.launch
 
 /**
  * 播放详情页：点电台 / 点底部播放条进入。
- * 大封面 + 台名 + 播放控制（上一台/播放暂停/下一台）+ 收藏。
+ * 大封面 + 台名 + 播放控制（上一台/播放暂停/下一台）+ 喜欢。
  */
 class PlayerDetailActivity : AppCompatActivity() {
 
@@ -159,7 +159,7 @@ class PlayerDetailActivity : AppCompatActivity() {
                 }
             }
         }
-        // 收藏状态
+        // 喜欢状态
         val fav = repository.isFavorite(station.uuid)
         favIconView.setImageResource(
             if (fav) R.drawable.ic_heart_filled else R.drawable.ic_heart_outline
@@ -168,14 +168,14 @@ class PlayerDetailActivity : AppCompatActivity() {
             if (fav) ContextCompat.getColor(this, R.color.accent)
             else ContextCompat.getColor(this, R.color.text_secondary)
         )
-        favTextView.text = if (fav) "已收藏" else "收藏这个电台"
+        favTextView.text = if (fav) "已加入喜欢" else "加入喜欢"
     }
 
     private fun toggleFavorite() {
         val station = PlayerState.state.value.station ?: return
         val fav = !repository.isFavorite(station.uuid)
         repository.setFavorite(station.uuid, fav)
-        Toast.makeText(this, if (fav) "已收藏" else "已取消收藏", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, if (fav) "已加入喜欢" else "已取消喜欢", Toast.LENGTH_SHORT).show()
     }
 
     /** 定时关闭选择框：15 / 30 / 60 / 90 分钟；已定时时可取消。 */

@@ -110,6 +110,9 @@ class StationRepository(private val context: Context) {
      * 2026-12-07 1.0.9：同名之外再按流地址去重——内置台中文名和 API 英文名不同时
      * （如内置“香港电台第二台”与 API “RTHK Radio 2”，流地址同为 stm2.rthk.hk/radio2），
      * 只按名字认会把同一个台列两遍；地址命中即合并进内置台（保留内置 uuid/台名/分类）。
+     * 2026-12-07 1.0.10：名字比对改用归一化台名（去空格 + 去“高清/HD”后缀）——
+     * API 拉回的“891线上音乐台 高清”与内置“891 线上音乐台”只差空格和后缀，
+     * 旧的精确比对认不出来，就当新台又加一条，喜欢里出现重复。
      */
     private fun merge(seed: List<Station>, api: List<Station>): List<Station> {
         val byUuid = LinkedHashMap<String, Station>()
@@ -117,7 +120,7 @@ class StationRepository(private val context: Context) {
         val byUrl = HashMap<String, Station>()
         fun index(s: Station) {
             byUuid[s.uuid] = s
-            byName[s.name.lowercase()] = s
+            byName[normalizeNameKey(s.name)] = s
             for (u in s.urls) byUrl.putIfAbsent(normalizeUrl(u), s)
         }
         for (s in seed) {
@@ -127,7 +130,7 @@ class StationRepository(private val context: Context) {
         for (a in api) {
             if (isExcluded(a)) continue
             val station = a.copy(category = Station.normalizeCategory(a.category))
-            val sameName = byName[station.name.lowercase()]
+            val sameName = byName[normalizeNameKey(station.name)]
             // 地址匹配：byUrl 里存的是旧对象，用 byUuid 解析到最新合并结果，避免丢地址
             val sameUrl = station.urls.firstNotNullOfOrNull { byUrl[normalizeUrl(it)] }
                 ?.let { byUuid[it.uuid] }
@@ -144,21 +147,62 @@ class StationRepository(private val context: Context) {
     }
 
     /**
-     * 流地址归一化（去重用）：host 小写 + 去掉尾部斜杠和查询串。
+     * 台名归一化（去重用）：小写 + 去掉全部空白（含全角空格）+ 去掉“高清/HD”画质后缀。
+     * 2026-12-07 1.0.10：刷新时 API 拉回的“891线上音乐台 高清”与内置“891 线上音乐台”
+     * 只差空格和后缀，旧的精确名字比对认不出来，就当新台又加一条，喜欢里出现重复。
+     */
+    private fun normalizeNameKey(name: String): String {
+        return name.lowercase()
+            .replace(Regex("[\\s　]+"), "")
+            .replace("高清", "")
+            .replace("hd", "")
+    }
+
+    /**
+     * 流地址归一化（去重用）：host 小写 + 去掉尾部斜杠和查询串，不含协议——
+     * 同一条流 http/https 只是写法不同，算同一地址（2026-12-07 1.0.10）。
      * 只去掉查询串不影响区分——同一 host+路径不同查询串的流在现有台单里不存在；
-     * 协议/端口保留（http 与 https、不同端口视为不同地址）。
+     * 端口保留（不同端口视为不同地址）。
      */
     private fun normalizeUrl(url: String): String {
         val raw = url.trim().lowercase()
         return try {
             val u = java.net.URI(raw)
-            val host = u.host ?: return raw.split("?")[0].trimEnd('/')
+            val host = u.host ?: return raw.substringAfter("://").split("?")[0].trimEnd('/')
             val port = if (u.port != -1) ":${u.port}" else ""
             val path = (u.path ?: "").trimEnd('/')
-            "${u.scheme ?: "http"}://$host$port$path"
+            "$host$port$path"
         } catch (e: Exception) {
-            raw.split("?")[0].trimEnd('/')
+            raw.substringAfter("://").split("?")[0].trimEnd('/')
         }
+    }
+
+    /**
+     * 列表内去重（读缓存用）：同一台只留第一条，多余条目的地址并进第一条的候选列表。
+     * 2026-12-07 1.0.10：旧缓存里已经有重复条目（刷新合并之前攒下的），读缓存时不清掉，
+     * 喜欢里会一直显示两条，要等下次刷新才合并；读进来时就按名字 + 地址各认一次。
+     */
+    private fun dedupeStations(list: List<Station>): List<Station> {
+        val kept = LinkedHashMap<String, Station>()
+        val byName = HashMap<String, String>()
+        val byUrl = HashMap<String, String>()
+        for (s in list) {
+            val nameKey = normalizeNameKey(s.name)
+            val urlKeys = s.urls.map { normalizeUrl(it) }
+            val existingUuid = byName[nameKey]
+                ?: urlKeys.firstNotNullOfOrNull { byUrl[it] }
+            if (existingUuid != null) {
+                val target = kept[existingUuid]!!
+                val urls = (target.urls + s.urls).distinct().take(4)
+                kept[existingUuid] = target.copy(urls = urls)
+                for (u in urlKeys) byUrl.putIfAbsent(u, existingUuid)
+            } else {
+                kept[s.uuid] = s
+                byName[nameKey] = s.uuid
+                for (u in urlKeys) byUrl.putIfAbsent(u, s.uuid)
+            }
+        }
+        return kept.values.toList()
     }
 
     private fun loadCache() {
@@ -188,7 +232,7 @@ class StationRepository(private val context: Context) {
                 if (station.category == "纯音乐") continue // 纯音乐分类已取消（2026-12-07），旧缓存里的该类台不再显示
                 list.add(station)
             }
-            if (list.isNotEmpty()) stations = list
+            if (list.isNotEmpty()) stations = dedupeStations(list) // 旧缓存里的重复条目读进来就清掉（1.0.10）
         } catch (e: Exception) {
             Log.w(TAG, "loadCache failed: ${e.message}")
         }
