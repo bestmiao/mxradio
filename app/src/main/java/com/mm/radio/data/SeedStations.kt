@@ -11,6 +11,7 @@ import com.mm.radio.model.Station
  * WKDM 纽约华语广播（综合资讯/生活，非音乐为主）——自动更新也不再加入。
  * 分类（2026-12-06 用户定，2026-12-07 取消纯音乐）：中文（含粤语 + 海外华语）/ 日韩 / 欧美；
  * 2026-12-07 新增其他分类：相声/评书/故事/曲艺类口播娱乐台（15 个，全部 2026-12-07 实测通过），
+ * 2026-12-07 1.0.9：CNR-9 文艺之声（小说/戏剧/相声为主，非音乐台）由中文移到其他，其他分类现为 16 个，中文 18 个；
  * 笑话类在 Radio Browser 上一个能用的中文台都没有，不凑数；新闻台永不加入。
  * 其他分类的台不带 favicon（不往安装包里再塞 15 张 logo），显示彩色首字 tile。
  * 地域审计（2026-12-06）：56 个台逐个核查，无一属于已知墙内封禁服务或有地域限制
@@ -43,7 +44,7 @@ object SeedStations {
             uuid = "seed-cnr9",
             name = "CNR-9 文艺之声",
             favicon = "https://ytmedia.radio.cn/CCYT/202302/09/17/yxIcj6Jaem8nTuSZiQGzESHnX2023020917766.png",
-            category = Station.CAT_MANDARIN,
+            category = Station.CAT_OTHER, // 2026-12-07 1.0.9：文艺台（小说/戏剧/相声为主）不是音乐台，移到其他分类
             bitrate = 192,
             urls = listOf("http://satellitepull.cnr.cn/live/wxwyzs/playlist.m3u8"),
         ),

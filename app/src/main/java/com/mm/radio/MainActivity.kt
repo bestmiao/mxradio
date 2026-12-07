@@ -7,7 +7,6 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.graphics.Color
-import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
 import android.view.Gravity
@@ -45,12 +44,11 @@ class MainActivity : AppCompatActivity() {
 
     private var currentCategory = Station.CAT_MANDARIN
 
-    /** 一个分类 chip：标题居中，勾钉在左边（勾不占标题位置）。 */
+    /** 一个分类 chip：标题居中（2026-12-07 1.0.9：勾已取消，红底即选中）。 */
     private class ChipView(
         val cat: String,
         val root: FrameLayout,
         val label: TextView,
-        val check: TextView,
     )
     private val chipViews = ArrayList<ChipView>()
 
@@ -86,8 +84,8 @@ class MainActivity : AppCompatActivity() {
 
         // 分类 chips：中文 / 日韩 / 欧美 / 其他 / 收藏（没有“全部”，默认中文）
         // 2026-12-07：5 个标题等宽铺满，左右两端与下方电台列表对齐，不超出白框
-        // 标题必须各自居中：Material Chip 自带的勾会占标题前面的位置把字往右顶，
-        // 所以不用 Chip，改用 FrameLayout：标题 TextView 居中，勾是钉在左边的独立小字。
+        // 标题必须各自居中：2026-12-07 1.0.9 取消了选中勾（勾会挤到标题上把字往右顶，
+        // 真机截图确认），红底即选中；标题 TextView 在 FrameLayout 里居中。
         val chipGroup = findViewById<LinearLayout>(R.id.category_chips)
         val categories = listOf(
             Station.CAT_MANDARIN, Station.CAT_JP_KR, Station.CAT_WESTERN,
@@ -120,22 +118,9 @@ class MainActivity : AppCompatActivity() {
                     FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER
                 )
             }
-            val check = TextView(this).apply {
-                text = "✓"
-                gravity = Gravity.CENTER
-                textSize = 14f
-                typeface = Typeface.DEFAULT_BOLD
-                layoutParams = FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.WRAP_CONTENT,
-                    FrameLayout.LayoutParams.WRAP_CONTENT,
-                    Gravity.START or Gravity.CENTER_VERTICAL
-                ).apply { marginStart = (12 * density).toInt() }
-                visibility = View.GONE
-            }
             frame.addView(label)
-            frame.addView(check)
             chipGroup.addView(frame)
-            chipViews.add(ChipView(cat, frame, label, check))
+            chipViews.add(ChipView(cat, frame, label))
         }
         updateChipSelection()
 
@@ -214,7 +199,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** 按当前分类刷新 5 个 chips 的选中态（底色/字色/勾显隐）。 */
+    /** 按当前分类刷新 5 个 chips 的选中态（底色/字色；勾已取消，红底即选中）。 */
     private fun updateChipSelection() {
         for (cv in chipViews) {
             val selected = cv.cat == currentCategory
@@ -223,8 +208,6 @@ class MainActivity : AppCompatActivity() {
                 if (selected) Color.WHITE
                 else ContextCompat.getColor(this, R.color.text_primary)
             )
-            cv.check.setTextColor(Color.WHITE)
-            cv.check.visibility = if (selected) View.VISIBLE else View.GONE
         }
     }
 

@@ -107,31 +107,58 @@ class StationRepository(private val context: Context) {
      * 合并：API 台优先补充新台；同名台把 API 地址并进候选列表（自动换源用）；
      * 内置台的分类/信息保留。
      * 排除名单里的台（地域限制下架 / 非音乐）永远不进列表，刷新也加不回来。
+     * 2026-12-07 1.0.9：同名之外再按流地址去重——内置台中文名和 API 英文名不同时
+     * （如内置“香港电台第二台”与 API “RTHK Radio 2”，流地址同为 stm2.rthk.hk/radio2），
+     * 只按名字认会把同一个台列两遍；地址命中即合并进内置台（保留内置 uuid/台名/分类）。
      */
     private fun merge(seed: List<Station>, api: List<Station>): List<Station> {
         val byUuid = LinkedHashMap<String, Station>()
         val byName = HashMap<String, Station>()
-        for (s in seed) {
-            if (isExcluded(s)) continue
+        val byUrl = HashMap<String, Station>()
+        fun index(s: Station) {
             byUuid[s.uuid] = s
             byName[s.name.lowercase()] = s
+            for (u in s.urls) byUrl.putIfAbsent(normalizeUrl(u), s)
+        }
+        for (s in seed) {
+            if (isExcluded(s)) continue
+            index(s)
         }
         for (a in api) {
             if (isExcluded(a)) continue
             val station = a.copy(category = Station.normalizeCategory(a.category))
             val sameName = byName[station.name.lowercase()]
-            if (sameName != null) {
-                // 同名：把新地址并进候选列表（去重，最多 4 个）
-                val urls = (sameName.urls + station.urls).distinct().take(4)
-                val merged = sameName.copy(urls = urls)
-                byUuid[sameName.uuid] = merged
-                byName[sameName.name.lowercase()] = merged
+            // 地址匹配：byUrl 里存的是旧对象，用 byUuid 解析到最新合并结果，避免丢地址
+            val sameUrl = station.urls.firstNotNullOfOrNull { byUrl[normalizeUrl(it)] }
+                ?.let { byUuid[it.uuid] }
+            val target = sameName ?: sameUrl
+            if (target != null) {
+                // 同名或同地址：把新地址并进候选列表（去重，最多 4 个）
+                val urls = (target.urls + station.urls).distinct().take(4)
+                index(target.copy(urls = urls))
             } else if (!byUuid.containsKey(station.uuid)) {
-                byUuid[station.uuid] = station
-                byName[station.name.lowercase()] = station
+                index(station)
             }
         }
         return byUuid.values.toList()
+    }
+
+    /**
+     * 流地址归一化（去重用）：host 小写 + 去掉尾部斜杠和查询串。
+     * 只去掉查询串不影响区分——同一 host+路径不同查询串的流在现有台单里不存在；
+     * 协议/端口保留（http 与 https、不同端口视为不同地址）。
+     */
+    private fun normalizeUrl(url: String): String {
+        val raw = url.trim().lowercase()
+        return try {
+            val u = java.net.URI(raw)
+            val host = u.host ?: return raw.split("?")[0].trimEnd('/')
+            val port = if (u.port != -1) ":${u.port}" else ""
+            val path = (u.path ?: "").trimEnd('/')
+            "${u.scheme ?: "http"}://$host$port$path"
+        } catch (e: Exception) {
+            raw.split("?")[0].trimEnd('/')
+        }
     }
 
     private fun loadCache() {

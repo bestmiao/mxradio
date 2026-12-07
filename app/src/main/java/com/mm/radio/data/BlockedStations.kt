@@ -19,14 +19,29 @@ import com.mm.radio.model.Station
  * 流地址的 host 也不在已知墙内封禁名单上。
  * 所以本次审计 0 个下架，56 个全部保留；名单目前为空，只留机制。
  * 以后发现某台在中国大陆 / 香港播不了，就把它的 uuid / 台名 / host 加进来。
+ *
+ * 2026-12-07 1.0.9：新闻台下架也复用同一机制（isExcluded 先查这里，种子/刷新/缓存都拦）——
+ * CNR-1 中国之声、RTHK Radio 1（香港电台第一台）是新闻台，1.0.3 已从内置台单下架，
+ * 但 1.0.6 新闻过滤之前经自动更新合进本地缓存，读缓存时 isNewsStation 按台名查
+ * （名字里没有“新闻/资讯”等关键词）拦不住，一直残留；uuid + 台名双匹配，刷新也加不回来。
+ * 注意：台名不能用宽泛关键词（比如“之声”会误杀音乐之声），这里只列精确全名。
  */
 object BlockedStations {
 
     /** Radio Browser 的 stationuuid（API 台用这个 id；内置台用 seed-xxx 的 uuid）。 */
-    val blockedUuids: Set<String> = setOf()
+    val blockedUuids: Set<String> = setOf(
+        // CNR-1 中国之声（新闻，tags "news" / "information,news"）
+        "835070cd-bf45-4e48-88a4-e9f9a0d7dd9e",
+        // RTHK Radio 1 / 香港电台第一台（新闻/谈话/教育，tags "educational,entertainment,news"）
+        "0e495b97-0a3d-49cf-9476-8814450b4cd0",
+    )
 
     /** 台名（小写比对）。 */
-    val blockedNames: Set<String> = setOf()
+    val blockedNames: Set<String> = setOf(
+        "cnr-1 中国之声",
+        "rthk 香港电台第一台",
+        "rthk radio 1",
+    )
 
     /** 流地址的 host（小写；命中任一候选地址即排除）。 */
     val blockedHosts: Set<String> = setOf()
