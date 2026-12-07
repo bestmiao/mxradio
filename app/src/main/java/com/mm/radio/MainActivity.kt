@@ -6,8 +6,13 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -20,7 +25,6 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import com.google.android.material.chip.Chip
 import com.mm.radio.data.AppUpdateChecker
 import com.mm.radio.data.StationRepository
 import com.mm.radio.model.Station
@@ -29,7 +33,7 @@ import com.mm.radio.ui.StationAdapter
 import kotlinx.coroutines.launch
 
 /**
- * 主界面：分类 chips（国语/日韩/欧美/收藏，默认国语）
+ * 主界面：分类 chips（中文/日韩/欧美/其他/收藏，默认中文）
  * + 电台列表 + 底部播放条。没有搜索功能（用户要求取消）。
  * 码率筛选已取消（2026-12-06 用户不再要求码率）；台行里仍显示码率。
  */
@@ -40,6 +44,15 @@ class MainActivity : AppCompatActivity() {
     private var mediaController: MediaController? = null
 
     private var currentCategory = Station.CAT_MANDARIN
+
+    /** 一个分类 chip：标题居中，勾钉在左边（勾不占标题位置）。 */
+    private class ChipView(
+        val cat: String,
+        val root: FrameLayout,
+        val label: TextView,
+        val check: TextView,
+    )
+    private val chipViews = ArrayList<ChipView>()
 
     private lateinit var nowPlayingBar: View
     private lateinit var nowPlayingName: TextView
@@ -68,22 +81,23 @@ class MainActivity : AppCompatActivity() {
             adapter = this@MainActivity.adapter
         }
 
-        // 分类 chips：国语 / 日韩 / 欧美 / 收藏（没有“全部”，默认国语）
-        // 2026-12-07：4 个标题等宽铺满，左右两端与下方电台列表对齐，不超出白框
+        // 顶栏版本号：跟随构建版本，不写死
+        findViewById<TextView>(R.id.app_version).text = BuildConfig.VERSION_NAME
+
+        // 分类 chips：中文 / 日韩 / 欧美 / 其他 / 收藏（没有“全部”，默认中文）
+        // 2026-12-07：5 个标题等宽铺满，左右两端与下方电台列表对齐，不超出白框
+        // 标题必须各自居中：Material Chip 自带的勾会占标题前面的位置把字往右顶，
+        // 所以不用 Chip，改用 FrameLayout：标题 TextView 居中，勾是钉在左边的独立小字。
         val chipGroup = findViewById<LinearLayout>(R.id.category_chips)
         val categories = listOf(
             Station.CAT_MANDARIN, Station.CAT_JP_KR, Station.CAT_WESTERN,
-            Station.CAT_FAVORITE
+            Station.CAT_OTHER, Station.CAT_FAVORITE
         )
         val density = resources.displayMetrics.density
         for ((i, cat) in categories.withIndex()) {
-            val chip = Chip(this).apply {
-                text = cat
-                isCheckable = true
-                isChecked = cat == currentCategory
-                gravity = Gravity.CENTER
+            val frame = FrameLayout(this).apply {
                 minimumHeight = (40 * density).toInt()
-                // 等宽：各占 1/4 宽度；chip 间 8dp 间距，首尾两端不留边距
+                // 等宽：各占 1/5 宽度；chip 间 8dp 间距，首尾两端不留边距
                 val halfGap = (4 * density).toInt()
                 layoutParams = LinearLayout.LayoutParams(
                     0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
@@ -91,37 +105,39 @@ class MainActivity : AppCompatActivity() {
                     marginStart = if (i == 0) 0 else halfGap
                     marginEnd = if (i == categories.size - 1) 0 else halfGap
                 }
-                // 液态玻璃 chips：平时半透明玻璃底 + 细亮边，选中时变红
-                chipBackgroundColor = android.content.res.ColorStateList(
-                    arrayOf(
-                        intArrayOf(android.R.attr.state_checked),
-                        intArrayOf()
-                    ),
-                    intArrayOf(
-                        ContextCompat.getColor(this@MainActivity, R.color.accent),
-                        ContextCompat.getColor(this@MainActivity, R.color.glass_fill)
-                    )
-                )
-                chipStrokeColor = android.content.res.ColorStateList.valueOf(
-                    ContextCompat.getColor(this@MainActivity, R.color.glass_stroke)
-                )
-                chipStrokeWidth = 1f
-                setTextColor(
-                    android.content.res.ColorStateList(
-                        arrayOf(
-                            intArrayOf(android.R.attr.state_checked),
-                            intArrayOf()
-                        ),
-                        intArrayOf(
-                            android.graphics.Color.WHITE,
-                            ContextCompat.getColor(this@MainActivity, R.color.text_primary)
-                        )
-                    )
-                )
+                isClickable = true
+                val outValue = TypedValue()
+                theme.resolveAttribute(android.R.attr.selectableItemBackground, outValue, true)
+                foreground = ContextCompat.getDrawable(this@MainActivity, outValue.resourceId)
                 setOnClickListener { selectCategory(cat) }
             }
-            chipGroup.addView(chip)
+            val label = TextView(this).apply {
+                text = cat
+                gravity = Gravity.CENTER
+                textSize = 14f
+                layoutParams = FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER
+                )
+            }
+            val check = TextView(this).apply {
+                text = "✓"
+                gravity = Gravity.CENTER
+                textSize = 14f
+                typeface = Typeface.DEFAULT_BOLD
+                layoutParams = FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    Gravity.START or Gravity.CENTER_VERTICAL
+                ).apply { marginStart = (12 * density).toInt() }
+                visibility = View.GONE
+            }
+            frame.addView(label)
+            frame.addView(check)
+            chipGroup.addView(frame)
+            chipViews.add(ChipView(cat, frame, label, check))
         }
+        updateChipSelection()
 
         // 底部播放条（点一下进播放详情页）
         nowPlayingBar = findViewById(R.id.now_playing_bar)
@@ -179,12 +195,42 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** 圆角药丸底：选中红底，未选中半透明玻璃底 + 细亮边。 */
+    private fun pillDrawable(selected: Boolean): GradientDrawable {
+        val density = resources.displayMetrics.density
+        return GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 20 * density
+            setColor(
+                ContextCompat.getColor(
+                    this@MainActivity,
+                    if (selected) R.color.accent else R.color.glass_fill
+                )
+            )
+            setStroke(
+                (1 * density).toInt(),
+                ContextCompat.getColor(this@MainActivity, R.color.glass_stroke)
+            )
+        }
+    }
+
+    /** 按当前分类刷新 5 个 chips 的选中态（底色/字色/勾显隐）。 */
+    private fun updateChipSelection() {
+        for (cv in chipViews) {
+            val selected = cv.cat == currentCategory
+            cv.root.background = pillDrawable(selected)
+            cv.label.setTextColor(
+                if (selected) Color.WHITE
+                else ContextCompat.getColor(this, R.color.text_primary)
+            )
+            cv.check.setTextColor(Color.WHITE)
+            cv.check.visibility = if (selected) View.VISIBLE else View.GONE
+        }
+    }
+
     private fun selectCategory(cat: String) {
         currentCategory = cat
-        val chipGroup = findViewById<LinearLayout>(R.id.category_chips)
-        for (i in 0 until chipGroup.childCount) {
-            (chipGroup.getChildAt(i) as? Chip)?.isChecked = (chipGroup.getChildAt(i) as? Chip)?.text == cat
-        }
+        updateChipSelection()
         // 切分类时列表轻微淡入，平滑过渡
         val list = findViewById<RecyclerView>(R.id.station_list)
         list.animate().alpha(0.35f).setDuration(120).withEndAction {

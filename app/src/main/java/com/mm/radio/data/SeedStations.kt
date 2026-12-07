@@ -9,7 +9,10 @@ import com.mm.radio.model.Station
  * 码率不再设限（≥128 kbps 硬规则已取消，低于 128 的音乐台已全部恢复）。
  * 因非音乐下架：CNR-1 中国之声（新闻）、RTHK Radio 1（新闻/谈话/教育）、
  * WKDM 纽约华语广播（综合资讯/生活，非音乐为主）——自动更新也不再加入。
- * 分类（2026-12-06 用户定，2026-12-07 取消纯音乐）：国语（含粤语 + 海外华语）/ 日韩 / 欧美。
+ * 分类（2026-12-06 用户定，2026-12-07 取消纯音乐）：中文（含粤语 + 海外华语）/ 日韩 / 欧美；
+ * 2026-12-07 新增其他分类：相声/评书/故事/曲艺类口播娱乐台（15 个，全部 2026-12-07 实测通过），
+ * 笑话类在 Radio Browser 上一个能用的中文台都没有，不凑数；新闻台永不加入。
+ * 其他分类的台不带 favicon（不往安装包里再塞 15 张 logo），显示彩色首字 tile。
  * 地域审计（2026-12-06）：56 个台逐个核查，无一属于已知墙内封禁服务或有地域限制
  * 说明，0 个因地域下架；排除机制见 BlockedStations。
  */
@@ -417,6 +420,102 @@ object SeedStations {
             category = Station.CAT_WESTERN,
             bitrate = 128,
             urls = listOf("https://dancewave.online/dance.mp3"), codec = "MP3",
+        ),
+
+        // ---- 其他分类：相声 / 评书 / 故事 / 曲艺（2026-12-07 新增，15 个，流地址全部实测通过） ----
+        // 相声
+        Station(
+            uuid = "seed-deyun",
+            name = "德云社相声合集",
+            category = Station.CAT_OTHER,
+            bitrate = 128,
+            urls = listOf("https://stream.zeno.fm/yqawwmweq8mtv"), codec = "MP3",
+        ),
+        Station(
+            uuid = "seed-tyxs",
+            name = "听云相声台",
+            category = Station.CAT_OTHER,
+            urls = listOf("https://m.tyradio.uk/tyxs.mp3"), codec = "MP3",
+        ),
+        Station(
+            uuid = "seed-brtv-arts",
+            name = "BRTV北京文艺广播",
+            category = Station.CAT_OTHER,
+            urls = listOf("https://brtv-radiolive.rbc.cn/alive/fm876.m3u8"),
+        ),
+        Station(
+            uuid = "seed-huanle1071",
+            name = "欢乐调频107.1",
+            category = Station.CAT_OTHER,
+            urls = listOf("http://lhttp.qingting.fm/live/15318317/64k.mp3"), codec = "MP3",
+        ),
+        // 评书 / 故事
+        Station(
+            uuid = "seed-anhui-pingshu",
+            name = "安徽小说评书广播",
+            category = Station.CAT_OTHER,
+            urls = listOf("https://lhttp.qtfm.cn/live/1951/64k.mp3"), codec = "MP3",
+        ),
+        Station(
+            uuid = "seed-ajmd-gushi",
+            name = "故事广播-阿基米德故事会",
+            category = Station.CAT_OTHER,
+            urls = listOf("https://lhttp.qtfm.cn/live/20500182/64k.mp3"), codec = "MP3",
+        ),
+        Station(
+            uuid = "seed-jinan-gushi",
+            name = "济南故事广播",
+            category = Station.CAT_OTHER,
+            urls = listOf("https://lhttp.qtfm.cn/live/1672/64k.mp3"), codec = "MP3",
+        ),
+        Station(
+            uuid = "seed-jiangsu-gushi",
+            name = "江苏故事广播",
+            category = Station.CAT_OTHER,
+            urls = listOf("http://lzlive.vojs.cn/rWjyus9/92/live.m3u8?"),
+        ),
+        Station(
+            uuid = "seed-typs",
+            name = "听云评书台",
+            category = Station.CAT_OTHER,
+            urls = listOf("https://m.tyradio.uk/typs.mp3"), codec = "MP3",
+        ),
+        Station(
+            uuid = "seed-hefei-gushi",
+            name = "合肥故事广播",
+            category = Station.CAT_OTHER,
+            urls = listOf("http://lhttp.qingting.fm/live/1961/64k.mp3"), codec = "MP3",
+        ),
+        Station(
+            uuid = "seed-xuanyi",
+            name = "悬疑电台",
+            category = Station.CAT_OTHER,
+            urls = listOf("https://rscdn.ajmide.com/r_3143/nglive_3143.m3u8"),
+        ),
+        Station(
+            uuid = "seed-shanxi-gushi",
+            name = "山西故事广播",
+            category = Station.CAT_OTHER,
+            urls = listOf("https://lhttp-hw.qtfm.cn/live/5022511/64k.mp3"), codec = "MP3",
+        ),
+        Station(
+            uuid = "seed-nanning-gushi",
+            name = "南宁故事广播",
+            category = Station.CAT_OTHER,
+            urls = listOf("https://hls.nntv.cn/nnradio/895_24.m3u8"),
+        ),
+        // 曲艺 / 儿童故事
+        Station(
+            uuid = "seed-shqx",
+            name = "上海戏剧曲艺广播",
+            category = Station.CAT_OTHER,
+            urls = listOf("https://lhttp.qingting.fm/live/269/64k.mp3"), codec = "MP3",
+        ),
+        Station(
+            uuid = "seed-geli-gushi",
+            name = "蛤蜊讲故事",
+            category = Station.CAT_OTHER,
+            urls = listOf("https://rscdn.ajmide.com/r_2951/nglive_2951.m3u8"),
         ),
 
     )

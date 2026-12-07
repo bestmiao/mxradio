@@ -56,13 +56,38 @@ object RadioBrowserApi {
             if (url.contains("wsSession=")) return null
             val language = obj.optString("language").lowercase()
             val tags = obj.optString("tags").lowercase()
+            val country = obj.optString("country")
+            // 新闻台一律不要（2026-12-07 用户要求过滤新闻）：
+            // 只看 tags 不够——CCTV-13 新闻 tags 为空、环球资讯 tags 只有 "radio"，
+            // 靠 tags 的 isNonMusicTags 根本拦不住，所以台名也要查。
+            if (isNewsStation(name, tags, url)) return null
+            val tagList = tags.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+            // 其他分类（2026-12-07 新增）：相声/评书/故事/曲艺类口播娱乐台。
+            // 注意 tags 里 "storytelling" 本身在 NON_MUSIC_TAGS 里，所以必须先判其他、
+            // 再走下面的 isNonMusicTags，否则故事台会被当非音乐台丢掉。
+            // 只收中文台（语言中文/粤语，或国家是中国/香港/台湾），外语故事台不收。
+            val isChinese = language.contains("chinese") || language.contains("cantonese") ||
+                country == "China" || country == "Hong Kong" || country == "Taiwan"
+            val isOther = isChinese && (
+                tagList.any { it == "crosstalk" || it == "storytelling" } ||
+                    name.contains("相声") || name.contains("评书") || name.contains("曲艺") ||
+                    name.contains("讲故事") || name.contains("悬疑") ||
+                    (name.contains("故事") && tagList.none { it in MUSIC_TAGS })
+                )
+            if (isOther) {
+                return Station(
+                    uuid = uuid, name = name, category = Station.CAT_OTHER,
+                    urls = listOf(url), bitrate = obj.optInt("bitrate", 0),
+                    codec = obj.optString("codec"), fromApi = true,
+                    favicon = obj.optString("favicon"),
+                )
+            }
             // 只收音乐台（2026-12-06 用户要求）：tags 里有明确非音乐标签
             // （news/talk/sports/宗教等）且没有任何音乐标签 → 丢弃。
-            // tags 为空 → 保留（tags 稀疏，不能靠猜删台）。
+            // tags 为空 → 保留（tags 稀疏，不能靠猜删台）——但新闻台已在上面按台名拦过。
             if (isNonMusicTags(tags)) return null
-            val country = obj.optString("country")
-            // 分类（2026-12-06 定，2026-12-07 取消纯音乐）：国语 / 日韩 / 欧美。
-            // 器乐/古典/爵士等不再单分一类，按语言/国家归类；国语含粤语 + 海外华语；其余归欧美。
+            // 分类（2026-12-06 定，2026-12-07 取消纯音乐，2026-12-07 国语改名中文）：中文 / 日韩 / 欧美 / 其他。
+            // 器乐/古典/爵士等不再单分一类，按语言/国家归类；中文含粤语 + 海外华语；其余归欧美。
             val category = when {
                 language.contains("japanese") || language.contains("korean") ||
                     tags.contains("j-pop") || tags.contains("jpop") ||
@@ -104,6 +129,29 @@ object RadioBrowserApi {
             emptyList()
         }
     }
+
+    /** 新闻判断：tags 或台名命中新闻关键词即新闻台。台名也要查——
+     *  1.0.5 的教训：CCTV-13 新闻（伴音）tags 为空、环球资讯 tags 只有 "radio"，
+     *  只看 tags 的 isNonMusicTags 拦不住；且旧缓存里的新闻台读进来时也不再过滤，
+     *  所以这里和 StationRepository.isExcluded 共用同一判断。 */
+    fun isNewsStation(name: String, tagsLower: String, url: String = ""): Boolean {
+        if (url.contains("wsSession=")) return true // 单次会话令牌地址永不过缓存（顺带拦下）
+        val tags = tagsLower.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        if (tags.any { it in NEWS_TAGS }) return true
+        val n = name.lowercase()
+        if (NEWS_NAME_KEYWORDS.any { n.contains(it) }) return true
+        return false
+    }
+
+    /** 新闻类标签（多词标签按逗号切分后的整词匹配）。 */
+    private val NEWS_TAGS = setOf(
+        "news", "information", "business", "traffic", "politics", "political",
+        "weather", "full service", "economic news", "world news", "news talk",
+    )
+    /** 台名里的新闻关键词（小写匹配，"news" 用于 REPLAY NEWS - 中文这类英文名）。 */
+    private val NEWS_NAME_KEYWORDS = listOf(
+        "新闻", "资讯", "时政", "交通", "经济", "综合", "news",
+    )
 
     /** 非音乐判断（tags 小写串）：有非音乐标签且无任何音乐标签 → 非音乐。 */
     fun isNonMusicTags(tagsLower: String): Boolean {
@@ -161,12 +209,25 @@ object RadioBrowserApi {
         return list.distinctBy { it.uuid }
     }
 
+    /** 拉相声/评书/故事类台（其他分类用）：按标签 + 按台名搜，parseStation 里再归类过滤。 */
+    fun fetchOtherStations(): List<Station> {
+        val list = ArrayList<Station>()
+        list += parseList(get("/json/stations/bytag/crosstalk?order=clickcount&reverse=true&limit=50"))
+        list += parseList(get("/json/stations/bytag/storytelling?order=clickcount&reverse=true&limit=100"))
+        for (q in listOf("相声", "评书", "故事", "曲艺")) {
+            val enc = URLEncoder.encode(q, "UTF-8")
+            list += parseList(get("/json/stations/byname/$enc?order=clickcount&reverse=true&limit=50"))
+        }
+        return list.distinctBy { it.uuid }
+    }
+
     /** 一次拉全部分类（自动更新用）。 */
     fun fetchAllStations(): List<Station> {
         val list = ArrayList<Station>()
         list += fetchChineseStations()
         list += fetchEnglishStations()
         list += fetchJapaneseKoreanStations()
+        list += fetchOtherStations()
         return list.distinctBy { it.uuid }
     }
 

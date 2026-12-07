@@ -8,7 +8,7 @@ package com.mm.radio.model
 data class Station(
     val uuid: String,
     val name: String,
-    val category: String, // 国语 / 日韩 / 欧美
+    val category: String, // 中文 / 日韩 / 欧美 / 其他
     val urls: List<String>,
     val bitrate: Int = 0,
     val codec: String = "",
@@ -19,7 +19,7 @@ data class Station(
     val primaryUrl: String get() = urls.firstOrNull().orEmpty()
     val isHls: Boolean get() = primaryUrl.contains(".m3u8", ignoreCase = true)
 
-    /** 列表里显示的副标题，例如 "国语 · HLS · 192k 高音质" */
+    /** 列表里显示的副标题，例如 "中文 · HLS · 192k 高音质" */
     val subtitle: String
         get() {
             val fmt = when {
@@ -39,17 +39,18 @@ data class Station(
     val iconChar: String get() = name.firstOrNull()?.toString() ?: "♪"
 
     companion object {
-        const val CAT_MANDARIN = "国语"
+        const val CAT_MANDARIN = "中文"
         const val CAT_JP_KR = "日韩"
         const val CAT_WESTERN = "欧美"
+        const val CAT_OTHER = "其他"
         const val CAT_FAVORITE = "收藏"
 
         /** “高音质”角标的显示阈值（仅展示用，不再是入选规则——码率硬规则已于 2026-12-06 取消）。 */
         const val MIN_BITRATE_KBPS = 128
 
-        /** 旧版本缓存里的分类（粤语/海外/英文）映射到新分类。 */
+        /** 旧版本缓存里的分类映射到新分类：国语改名中文，粤语/海外并入中文，英文并入欧美。 */
         fun normalizeCategory(cat: String): String = when (cat) {
-            "粤语", "海外" -> CAT_MANDARIN
+            "国语", "粤语", "海外" -> CAT_MANDARIN
             "英文" -> CAT_WESTERN
             else -> cat
         }

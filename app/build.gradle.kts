@@ -7,12 +7,16 @@ android {
     namespace = "com.mm.radio"
     compileSdk = 34
 
+    buildFeatures {
+        buildConfig = true // 顶栏版本号读 BuildConfig.VERSION_NAME
+    }
+
     defaultConfig {
         applicationId = "com.mm.radio"
         minSdk = 26
         targetSdk = 34
-        versionCode = 6
-        versionName = "1.0.5"
+        versionCode = 7
+        versionName = "1.0.6"
     }
 
     buildTypes {

@@ -10,7 +10,8 @@ import java.io.File
 
 /**
  * 台单仓库：内置台 + 本地缓存的 API 台单合并；收藏夹用 SharedPreferences 存 uuid。
- * 自动更新：启动时若上次更新超过 24 小时，在后台拉 Radio Browser，合并后写缓存。
+ * 自动更新：启动时若上次成功更新在最近一个 6 小时整点（00:00 / 06:00 / 12:00 / 18:00）
+ * 之前，在后台拉 Radio Browser，合并后写缓存；失败静默，下次启动再试。
  */
 class StationRepository(private val context: Context) {
 
@@ -42,9 +43,26 @@ class StationRepository(private val context: Context) {
     fun load(onStationsChanged: () -> Unit) {
         loadCache()
         onStationsChanged()
-        if (System.currentTimeMillis() - lastUpdated > REFRESH_INTERVAL_MS) {
+        if (isRefreshDue()) {
             refreshInBackground(onStationsChanged)
         }
+    }
+
+    /**
+     * 到刷新的时间了吗：上次成功刷新是否在最近一个 6 小时整点边界（00:00 / 06:00 / 12:00 / 18:00）之前。
+     * 每天最多刷 4 次；失败不记时间（lastUpdated 只在刷新成功后写），下次启动再试。
+     * 用设备本地时区的整点（用户要求“从凌晨 00:00 开始”）。
+     */
+    private fun isRefreshDue(nowMs: Long = System.currentTimeMillis()): Boolean {
+        val windowHours = (REFRESH_INTERVAL_MS / 3_600_000L).toInt()
+        val boundary = java.util.Calendar.getInstance().apply {
+            timeInMillis = nowMs
+            set(java.util.Calendar.HOUR_OF_DAY, (get(java.util.Calendar.HOUR_OF_DAY) / windowHours) * windowHours)
+            set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        return lastUpdated < boundary
     }
 
     fun refreshInBackground(onStationsChanged: () -> Unit) {
@@ -71,12 +89,18 @@ class StationRepository(private val context: Context) {
     /**
      * 排除规则（刷新/缓存/内置都走这里）：
      * 地域排除名单（BlockedStations，中国大陆/香港播不了的台）。
+     * 新闻台：按台名 + 地址判断（RadioBrowserApi.isNewsStation），刷新和读缓存都拦——
+     * 1.0.5 的教训：旧缓存里的新闻台（1.0.3 加过滤之前合并进来的）读进来时从不过滤，
+     * 一直留到现在；从 1.0.6 起，读缓存时也按同一规则清掉。
      * 非音乐台在 RadioBrowserApi.parseStation 里就拦住了（Station 不存 tags），
      * 内置台则在 SeedStations.kt 里人工审计过；码率不再设限
      * （≥128 kbps 硬规则已于 2026-12-06 取消）。
      */
     private fun isExcluded(s: Station): Boolean {
-        return BlockedStations.isBlocked(s)
+        if (BlockedStations.isBlocked(s)) return true
+        if (RadioBrowserApi.isNewsStation(s.name, "", s.primaryUrl)) return true
+        if (s.urls.any { it.contains("wsSession=") }) return true
+        return false
     }
 
     /**
@@ -168,6 +192,8 @@ class StationRepository(private val context: Context) {
         private const val TAG = "StationRepository"
         private const val KEY_FAVORITES = "favorites"
         private const val KEY_LAST_UPDATED = "last_updated"
-        const val REFRESH_INTERVAL_MS = 24L * 60 * 60 * 1000 // 每天最多刷新一次
+        /** 台单刷新窗口：6 小时，锚点 00:00 / 06:00 / 12:00 / 18:00（2026-12-07 用户要求，从凌晨 00:00 开始）。
+         *  判断不用流逝时长，见 isRefreshDue：上次成功刷新在最近一个整点边界之前才刷。 */
+        const val REFRESH_INTERVAL_MS = 6L * 60 * 60 * 1000
     }
 }

@@ -12,26 +12,37 @@
         android:layout_height="match_parent"
         android:orientation="vertical">
 
-        <!-- 顶栏：只有 MXRadio 标题，没有副标题 -->
+        <!-- 顶栏：MXRadio 标题 + 小字版本号（版本号贴标题底部，2026-12-07 用户确认） -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical"
+            android:gravity="bottom"
+            android:orientation="horizontal"
             android:paddingStart="18dp"
             android:paddingTop="16dp"
             android:paddingEnd="18dp"
             android:paddingBottom="6dp">
 
             <TextView
+                android:id="@+id/app_title"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/app_name"
                 android:textColor="@color/text_primary"
                 android:textSize="24sp"
                 android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/app_version"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="bottom"
+                android:layout_marginStart="8dp"
+                android:textColor="@color/text_secondary"
+                android:textSize="13sp" />
         </LinearLayout>
 
-        <!-- 分类：4 个标题等宽铺满，左右两端与下方电台列表白框对齐（2026-12-07 用户确认） -->
+        <!-- 分类：5 个标题等宽铺满，左右两端与下方电台列表白框对齐（2026-12-07 用户确认） -->
         <LinearLayout
             android:id="@+id/category_chips"
             android:layout_width="match_parent"
