@@ -1,0 +1,290 @@
+package com.mm.radio
+
+import android.Manifest
+import android.content.ComponentName
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import android.view.Gravity
+import android.view.View
+import android.widget.ImageButton
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.chip.Chip
+import com.mm.radio.data.AppUpdateChecker
+import com.mm.radio.data.StationRepository
+import com.mm.radio.model.Station
+import com.mm.radio.player.PlayerState
+import com.mm.radio.ui.StationAdapter
+import kotlinx.coroutines.launch
+
+/**
+ * 主界面：分类 chips（国语/日韩/欧美/收藏，默认国语）
+ * + 电台列表 + 底部播放条。没有搜索功能（用户要求取消）。
+ * 码率筛选已取消（2026-12-06 用户不再要求码率）；台行里仍显示码率。
+ */
+class MainActivity : AppCompatActivity() {
+
+    private lateinit var repository: StationRepository
+    private lateinit var adapter: StationAdapter
+    private var mediaController: MediaController? = null
+
+    private var currentCategory = Station.CAT_MANDARIN
+
+    private lateinit var nowPlayingBar: View
+    private lateinit var nowPlayingName: TextView
+    private lateinit var nowPlayingSub: TextView
+    private lateinit var nowPlayingArtwork: android.widget.ImageView
+    private lateinit var playPauseBtn: ImageButton
+    private lateinit var favBtn: ImageButton
+
+    private val notificationPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { _ -> }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_main)
+
+        repository = StationRepository(applicationContext)
+        requestNotificationPermission()
+
+        // 列表：点一个台就播，并打开播放详情页
+        adapter = StationAdapter { station ->
+            playStation(station)
+            startActivity(Intent(this, PlayerDetailActivity::class.java))
+        }
+        findViewById<RecyclerView>(R.id.station_list).apply {
+            layoutManager = LinearLayoutManager(this@MainActivity)
+            adapter = this@MainActivity.adapter
+        }
+
+        // 分类 chips：国语 / 日韩 / 欧美 / 收藏（没有“全部”，默认国语）
+        // 2026-12-07：4 个标题等宽铺满，左右两端与下方电台列表对齐，不超出白框
+        val chipGroup = findViewById<LinearLayout>(R.id.category_chips)
+        val categories = listOf(
+            Station.CAT_MANDARIN, Station.CAT_JP_KR, Station.CAT_WESTERN,
+            Station.CAT_FAVORITE
+        )
+        val density = resources.displayMetrics.density
+        for ((i, cat) in categories.withIndex()) {
+            val chip = Chip(this).apply {
+                text = cat
+                isCheckable = true
+                isChecked = cat == currentCategory
+                gravity = Gravity.CENTER
+                minimumHeight = (40 * density).toInt()
+                // 等宽：各占 1/4 宽度；chip 间 8dp 间距，首尾两端不留边距
+                val halfGap = (4 * density).toInt()
+                layoutParams = LinearLayout.LayoutParams(
+                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+                ).apply {
+                    marginStart = if (i == 0) 0 else halfGap
+                    marginEnd = if (i == categories.size - 1) 0 else halfGap
+                }
+                // 液态玻璃 chips：平时半透明玻璃底 + 细亮边，选中时变红
+                chipBackgroundColor = android.content.res.ColorStateList(
+                    arrayOf(
+                        intArrayOf(android.R.attr.state_checked),
+                        intArrayOf()
+                    ),
+                    intArrayOf(
+                        ContextCompat.getColor(this@MainActivity, R.color.accent),
+                        ContextCompat.getColor(this@MainActivity, R.color.glass_fill)
+                    )
+                )
+                chipStrokeColor = android.content.res.ColorStateList.valueOf(
+                    ContextCompat.getColor(this@MainActivity, R.color.glass_stroke)
+                )
+                chipStrokeWidth = 1f
+                setTextColor(
+                    android.content.res.ColorStateList(
+                        arrayOf(
+                            intArrayOf(android.R.attr.state_checked),
+                            intArrayOf()
+                        ),
+                        intArrayOf(
+                            android.graphics.Color.WHITE,
+                            ContextCompat.getColor(this@MainActivity, R.color.text_primary)
+                        )
+                    )
+                )
+                setOnClickListener { selectCategory(cat) }
+            }
+            chipGroup.addView(chip)
+        }
+
+        // 底部播放条（点一下进播放详情页）
+        nowPlayingBar = findViewById(R.id.now_playing_bar)
+        nowPlayingName = findViewById(R.id.now_playing_name)
+        nowPlayingSub = findViewById(R.id.now_playing_sub)
+        nowPlayingArtwork = findViewById(R.id.now_playing_artwork)
+        playPauseBtn = findViewById(R.id.now_playing_play_pause)
+        favBtn = findViewById(R.id.now_playing_fav)
+        playPauseBtn.setOnClickListener { togglePlayPause() }
+        favBtn.setOnClickListener { toggleFavorite() }
+        nowPlayingBar.setOnClickListener {
+            if (PlayerState.state.value.station != null) {
+                startActivity(Intent(this, PlayerDetailActivity::class.java))
+            }
+        }
+
+        // 播放状态订阅
+        lifecycleScope.launch {
+            PlayerState.state.collect { state ->
+                adapter.playingUuid = state.station?.uuid
+                adapter.isPlaying = state.isPlaying
+                updateNowPlayingBar(state)
+                state.error?.let {
+                    Toast.makeText(this@MainActivity, it, Toast.LENGTH_SHORT).show()
+                    PlayerState.clearError()
+                }
+            }
+        }
+
+        // 加载台单（内置 + 缓存，过期则后台自动更新）
+        repository.load { runOnUiThread { applyFilter() } }
+        connectMediaController()
+
+        // 检查新版本（每天最多一次，失败静默）
+        AppUpdateChecker.check(this)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        applyFilter() // 从收藏回来刷新
+    }
+
+    private fun connectMediaController() {
+        val token = SessionToken(this, ComponentName(this, RadioService::class.java))
+        val future = MediaController.Builder(this, token).buildAsync()
+        future.addListener({ mediaController = future.get() }, ContextCompat.getMainExecutor(this))
+    }
+
+    private fun requestNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    private fun selectCategory(cat: String) {
+        currentCategory = cat
+        val chipGroup = findViewById<LinearLayout>(R.id.category_chips)
+        for (i in 0 until chipGroup.childCount) {
+            (chipGroup.getChildAt(i) as? Chip)?.isChecked = (chipGroup.getChildAt(i) as? Chip)?.text == cat
+        }
+        // 切分类时列表轻微淡入，平滑过渡
+        val list = findViewById<RecyclerView>(R.id.station_list)
+        list.animate().alpha(0.35f).setDuration(120).withEndAction {
+            applyFilter()
+            list.animate().alpha(1f).setDuration(200).start()
+        }.start()
+    }
+
+    private fun applyFilter() {
+        val all = repository.stations
+        val favs = repository.favorites()
+        val list = when (currentCategory) {
+            Station.CAT_FAVORITE -> all.filter { favs.contains(it.uuid) }
+            else -> all.filter { it.category == currentCategory }
+        }
+        adapter.stations = list
+        findViewById<TextView>(R.id.empty_hint).visibility =
+            if (list.isEmpty()) View.VISIBLE else View.GONE
+    }
+
+    private fun playStation(station: Station) {
+        val intent = Intent(this, RadioService::class.java).apply {
+            action = RadioService.ACTION_PLAY_STATION
+            putExtra(RadioService.EXTRA_UUID, station.uuid)
+            putExtra(RadioService.EXTRA_NAME, station.name)
+            putExtra(RadioService.EXTRA_CATEGORY, station.category)
+            putStringArrayListExtra(RadioService.EXTRA_URLS, ArrayList(station.urls))
+            putExtra(RadioService.EXTRA_BITRATE, station.bitrate)
+            putExtra(RadioService.EXTRA_CODEC, station.codec)
+            putExtra(RadioService.EXTRA_FAVICON, station.favicon)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            startForegroundService(intent)
+        } else {
+            startService(intent)
+        }
+    }
+
+    private fun togglePlayPause() {
+        mediaController?.let {
+            if (it.isPlaying) it.pause() else it.play()
+        }
+    }
+
+    private fun toggleFavorite() {
+        val station = PlayerState.state.value.station ?: return
+        val fav = !repository.isFavorite(station.uuid)
+        repository.setFavorite(station.uuid, fav)
+        updateFavIcon(station.uuid)
+        if (currentCategory == Station.CAT_FAVORITE) applyFilter()
+        Toast.makeText(this, if (fav) "已收藏" else "已取消收藏", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun updateFavIcon(uuid: String) {
+        favBtn.setImageResource(
+            if (repository.isFavorite(uuid)) R.drawable.ic_heart_filled else R.drawable.ic_heart_outline
+        )
+    }
+
+    private fun updateNowPlayingBar(state: PlayerState.State) {
+        val station = state.station
+        if (station == null) {
+            nowPlayingBar.visibility = View.GONE
+            return
+        }
+        nowPlayingBar.visibility = View.VISIBLE
+        nowPlayingName.text = station.name
+        // 播放条封面：有台 logo 就显示 logo，没有就显示 APP 图标
+        val cachedArt = com.mm.radio.data.ArtworkLoader.getCached(this, station)
+        if (cachedArt != null) {
+            nowPlayingArtwork.setImageBitmap(cachedArt)
+        } else {
+            nowPlayingArtwork.setImageResource(R.mipmap.ic_launcher)
+            com.mm.radio.data.ArtworkLoader.load(this, station) { bmp ->
+                if (bmp != null && PlayerState.state.value.station?.uuid == station.uuid) {
+                    nowPlayingArtwork.setImageBitmap(bmp)
+                }
+            }
+        }
+        val sourceText = if (state.sourceCount > 1) {
+            "源 ${state.sourceIndex + 1}/${state.sourceCount}"
+        } else {
+            "源 1/1"
+        }
+        val playingText = when {
+            state.isBuffering -> "正在连接… · $sourceText"
+            state.isPlaying -> "正在播放 · $sourceText"
+            else -> "已暂停 · $sourceText"
+        }
+        // 识别到当前曲目就显示曲目（歌手 - 歌名），否则显示播放状态/源
+        nowPlayingSub.text = state.trackText?.let { "♪ $it" }
+            ?: "$playingText · ${RadioService.updatedText(repository.lastUpdated)}"
+        playPauseBtn.setImageResource(
+            if (state.isPlaying) R.drawable.ic_pause else R.drawable.ic_play
+        )
+        updateFavIcon(station.uuid)
+    }
+
+    override fun onDestroy() {
+        mediaController?.release()
+        super.onDestroy()
+    }
+}

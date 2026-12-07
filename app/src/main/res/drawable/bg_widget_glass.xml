@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 桌面插件的液态玻璃底：半透明白 + 细亮边框 + 圆角。Android 桌面插件不支持真正的背景模糊， -->
+<!-- 用半透明磨砂色 + 亮边来模拟玻璃感。 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <corners android:radius="24dp" />
+    <solid android:color="#D9FFFFFF" />
+    <stroke
+        android:width="1dp"
+        android:color="#80FFFFFF" />
+</shape>

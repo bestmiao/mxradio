@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- APP 背景：柔和的三色竖向渐变 + 三团半透明彩色光晕，玻璃卡片盖在上面形成折射感。 -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="135"
+                android:startColor="@color/bg_grad_top"
+                android:centerColor="@color/bg_grad_mid"
+                android:endColor="@color/bg_grad_bottom"
+                android:type="linear" />
+        </shape>
+    </item>
+    <!-- 左上蓝色光晕 -->
+    <item
+        android:left="-90dp"
+        android:top="-110dp"
+        android:right="140dp"
+        android:bottom="420dp">
+        <shape android:shape="oval">
+            <gradient
+                android:centerColor="#804A90D9"
+                android:endColor="#004A90D9"
+                android:gradientRadius="260dp"
+                android:startColor="#804A90D9"
+                android:type="radial" />
+        </shape>
+    </item>
+    <!-- 右上粉紫光晕 -->
+    <item
+        android:left="170dp"
+        android:top="-60dp"
+        android:right="-110dp"
+        android:bottom="480dp">
+        <shape android:shape="oval">
+            <gradient
+                android:centerColor="#66C77DFF"
+                android:endColor="#00C77DFF"
+                android:gradientRadius="240dp"
+                android:startColor="#66C77DFF"
+                android:type="radial" />
+        </shape>
+    </item>
+    <!-- 底部薄荷光晕 -->
+    <item
+        android:left="-60dp"
+        android:top="520dp"
+        android:right="-40dp"
+        android:bottom="-140dp">
+        <shape android:shape="oval">
+            <gradient
+                android:centerColor="#5956D6A8"
+                android:endColor="#0056D6A8"
+                android:gradientRadius="280dp"
+                android:startColor="#5956D6A8"
+                android:type="radial" />
+        </shape>
+    </item>
+</layer-list>

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="background">#FAF7F2</color>
+    <color name="text_primary">#1A1A1A</color>
+    <color name="text_secondary">#8A8A8A</color>
+    <color name="accent">#E63946</color>
+    <color name="now_playing_bg">#1D3557</color>
+    <color name="row_playing_bg">#FDECEA</color>
+
+    <!-- 液态玻璃（Liquid Glass） -->
+    <!-- 玻璃填充：半透明白，盖在彩色渐变底上形成磨砂感 -->
+    <color name="glass_fill">#B3FFFFFF</color>
+    <!-- 玻璃描边：细亮边 -->
+    <color name="glass_stroke">#66FFFFFF</color>
+    <!-- 玻璃顶部高光 -->
+    <color name="glass_highlight">#59FFFFFF</color>
+    <!-- 播放中行的玻璃底（带一点红粉色） -->
+    <color name="glass_playing_fill">#D8FDECEA</color>
+    <!-- 底部播放条的玻璃底（半透明深蓝） -->
+    <color name="glass_now_playing_fill">#D91D3557</color>
+    <!-- 背景渐变：柔和的蓝 / 紫 / 薄荷 -->
+    <color name="bg_grad_top">#DCEBFA</color>
+    <color name="bg_grad_mid">#F2E6F7</color>
+    <color name="bg_grad_bottom">#DFF4EE</color>
+</resources>
