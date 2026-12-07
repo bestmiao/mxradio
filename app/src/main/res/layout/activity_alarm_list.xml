@@ -93,14 +93,4 @@
         android:textSize="16sp"
         android:textStyle="bold" />
 
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
-        android:layout_marginBottom="16dp"
-        android:gravity="center"
-        android:text="到点自动播放所选电台\n退出 App 也会响"
-        android:textColor="@color/text_secondary"
-        android:textSize="13sp" />
-
 </LinearLayout>
