@@ -109,7 +109,6 @@ class AlarmEditActivity : AppCompatActivity() {
         updateDayChips()
 
         findViewById<View>(R.id.alarm_edit_close).setOnClickListener { finish() }
-        findViewById<View>(R.id.alarm_edit_save_top).setOnClickListener { save() }
         findViewById<View>(R.id.alarm_save_button).setOnClickListener { save() }
         findViewById<View>(R.id.alarm_delete_button).setOnClickListener { delete() }
     }
