@@ -104,6 +104,7 @@ class RadioService : MediaSessionService() {
         private const val ICY_REVERT_COOLDOWN_MS = 120_000L // 同一 ICY 垃圾标题 120 秒内只处理一次
         private const val CHANNEL_ID = "mxradio_playback" // 播放已结束通知的渠道
         private const val NOTIFY_ID_ENDED = 1001
+        private const val NOTIFY_ID_FOREGROUND = 1002 // 立刻进前台的占位通知
 
         /** "自动更新于今天" 这种文案用：传上次更新时间戳，返回今天/昨天/x天前。 */
         fun updatedText(lastUpdated: Long): String {
@@ -271,6 +272,13 @@ class RadioService : MediaSessionService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
+        // 先占前台：闹铃冷启动时，Media3 的媒体通知来得太慢会超 5 秒被系统杀掉
+        val fgTitle = if (intent?.action == ACTION_PLAY_STATION) {
+            intent.getStringExtra(EXTRA_NAME)?.takeIf { it.isNotEmpty() } ?: "MXRadio"
+        } else {
+            "MXRadio"
+        }
+        promoteToForegroundNow(fgTitle)
         when (intent?.action) {
             ACTION_PLAY_STATION -> {
                 autoFailChain.clear() // 手动选台：重新开始一轮
@@ -383,6 +391,39 @@ class RadioService : MediaSessionService() {
         val idx = list.indexOfFirst { it.uuid == current.uuid }
         if (idx < 0) return list.first()
         return list[(idx + 1) % list.size]
+    }
+
+    /**
+     * 立刻进前台（闹铃冷启动的关键修复）：
+     * 接收器用 startForegroundService 起服务后，系统只给约 5 秒让服务调 startForeground；
+     * 原来全靠 Media3 在播放器出声后才发媒体通知来转前台——冷启动 + 慢流 + 起播缓冲 5 秒
+     * 很容易超时，服务直接被系统杀掉，闹铃就“不响”。这里一进来就先占一个前台通知，
+     * 等播放器 READY、Media3 的媒体通知接手后，再把这个占位通知撤掉。
+     */
+    private fun promoteToForegroundNow(title: String) {
+        try {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                nm.createNotificationChannel(
+                    NotificationChannel(CHANNEL_ID, "播放状态", NotificationManager.IMPORTANCE_DEFAULT)
+                )
+            }
+            val intent = Intent(this, MainActivity::class.java)
+            val pi = PendingIntent.getActivity(
+                this, 0, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val n = NotificationCompat.Builder(this, CHANNEL_ID)
+                .setSmallIcon(R.mipmap.ic_launcher)
+                .setContentTitle(title)
+                .setContentText("正在播放…")
+                .setContentIntent(pi)
+                .setOngoing(true)
+                .build()
+            startForeground(NOTIFY_ID_FOREGROUND, n)
+        } catch (e: Exception) {
+            Log.w(TAG, "promote to foreground failed: ${e.message}")
+        }
     }
 
     /** 播放已结束的通知（整张台单都播不了时发；点通知回到主界面）。 */
@@ -684,6 +725,12 @@ class RadioService : MediaSessionService() {
             when (state) {
                 Player.STATE_READY -> {
                     cancelReadyTimeout()
+                    // 占位前台通知撤掉，Media3 的媒体通知已接手
+                    try {
+                        (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
+                            .cancel(NOTIFY_ID_FOREGROUND)
+                    } catch (e: Exception) {
+                    }
                     PlayerState.update { it.copy(isPlaying = p.isPlaying, isBuffering = false) }
                     Log.i(TAG, "READY source ${candidateIndex + 1}/${candidates.size} in ${System.currentTimeMillis() - startTimeMs}ms")
                 }
