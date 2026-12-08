@@ -32,12 +32,12 @@ android {
         }
     }
 
-    // APK 文件名：MXRadio-<版本号>.apk（2026-12-07 用户要求，今后每个版本都如此）
+    // APK 文件名：mxradio-<版本号>.apk（2026-12-08 用户要求，今后每个版本都如此）
     applicationVariants.all {
         val ver = versionName
         outputs.all {
             (this as com.android.build.gradle.internal.api.BaseVariantOutputImpl)
-                .outputFileName = "MXRadio-$ver.apk"
+                .outputFileName = "mxradio-$ver.apk"
         }
     }
 

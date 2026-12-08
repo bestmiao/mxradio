@@ -19,14 +19,14 @@ import java.net.URL
 
 /**
  * 应用内自动更新（2026-12-07 用户要求）：
- * 启动时最多每天检查一次 GitHub bestmiao/radio 的最新 Release；
+ * 启动时最多每天检查一次 GitHub bestmiao/mxradio 的最新 Release；
  * 有新版就弹更新对话框，点“更新”下载 APK 并调用系统安装。
  * 任何网络/API 失败都静默，不弹窗，下次启动再试。
  * 注意：首个带自动更新的 Release 就是 1.0.5 本身，无法对真实 Release 做端到端验证。
  */
 object AppUpdateChecker {
     private const val TAG = "AppUpdateChecker"
-    private const val API_URL = "https://api.github.com/repos/bestmiao/radio/releases/latest"
+    private const val API_URL = "https://api.github.com/repos/bestmiao/mxradio/releases/latest"
     private const val PREFS = "radio_prefs"
     private const val KEY_LAST_CHECK = "update_last_check_ms"
     private const val KEY_DISMISSED = "update_dismissed_version"
