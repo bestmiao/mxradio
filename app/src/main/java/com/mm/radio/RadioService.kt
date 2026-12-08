@@ -408,6 +408,10 @@ class RadioService : MediaSessionService() {
                     NotificationChannel(CHANNEL_ID, "播放状态", NotificationManager.IMPORTANCE_DEFAULT)
                 )
             }
+            // 通知上写清正在播哪个台：传入的台名优先，其次用当前台，最后才用 MXRadio
+            val name = title.takeIf { it.isNotEmpty() && it != "MXRadio" }
+                ?: currentStation?.name?.takeIf { it.isNotEmpty() }
+                ?: "MXRadio"
             val intent = Intent(this, MainActivity::class.java)
             val pi = PendingIntent.getActivity(
                 this, 0, intent,
@@ -415,8 +419,8 @@ class RadioService : MediaSessionService() {
             )
             val n = NotificationCompat.Builder(this, CHANNEL_ID)
                 .setSmallIcon(R.mipmap.ic_launcher)
-                .setContentTitle(title)
-                .setContentText("正在播放…")
+                .setContentTitle(name)
+                .setContentText("正在播放")
                 .setContentIntent(pi)
                 .setOngoing(true)
                 .build()
