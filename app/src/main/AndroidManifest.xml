@@ -14,6 +14,8 @@
          （2026-12-07 真机：OnePlus Android 16 上保存闹铃崩溃，FATAL EXCEPTION）。
          USE_EXACT_ALARM 是普通权限，声明即自动授予，不用运行时申请；闹铃是 APP 的核心功能，符合用途。 -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <!-- 闹铃全屏通知：闹铃响起时锁屏上全屏弹出播放页（带“关闭闹钟”按钮）。普通权限，声明即授予。 -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
 
     <application
         android:allowBackup="true"

@@ -36,6 +36,26 @@
                 android:background="@drawable/bg_glass_card"
                 android:contentDescription="关闭"
                 android:src="@drawable/ic_close" />
+
+            <View
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:layout_weight="1" />
+
+            <!-- 闹铃徽章：只在闹铃响起时显示（闹铃模式） -->
+            <TextView
+                android:id="@+id/detail_alarm_badge"
+                android:layout_width="wrap_content"
+                android:layout_height="44dp"
+                android:background="@drawable/bg_glass_card"
+                android:gravity="center"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
+                android:text="闹铃"
+                android:textColor="@color/accent"
+                android:textSize="15sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
         </LinearLayout>
 
         <!-- 大封面 -->
@@ -173,6 +193,30 @@
                 android:textSize="15sp"
                 android:textStyle="bold" />
         </LinearLayout>
+
+        <!-- 关闭闹钟：只在闹铃响起时显示（闹铃模式），点一下彻底停播 -->
+        <Button
+            android:id="@+id/detail_stop_alarm"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:layout_marginTop="20dp"
+            android:background="@drawable/bg_red_button"
+            android:text="关闭闹钟"
+            android:textColor="@android:color/white"
+            android:textSize="17sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/detail_stop_hint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="center"
+            android:text="关闭后停止播放"
+            android:textColor="@color/text_secondary"
+            android:textSize="13sp"
+            android:visibility="gone" />
 
     </LinearLayout>
     </androidx.core.widget.NestedScrollView>

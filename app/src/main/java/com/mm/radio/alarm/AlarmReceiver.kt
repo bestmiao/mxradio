@@ -10,6 +10,7 @@ import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.mm.radio.MainActivity
+import com.mm.radio.PlayerDetailActivity
 import com.mm.radio.R
 import com.mm.radio.RadioService
 import org.json.JSONObject
@@ -69,9 +70,46 @@ class AlarmReceiver : BroadcastReceiver() {
             } else {
                 context.startService(play)
             }
+            // 播放起来了，发一条带全屏意图的高优先级闹铃通知：锁屏/灭屏时系统直接
+            // 全屏弹出播放页（带“关闭闹钟”按钮），亮屏使用中时显示为悬浮通知，点一下进播放页。
+            postAlarmNotification(context, alarm)
         } catch (e: Exception) {
             Log.w(TAG, "startForegroundService failed, posting fallback notification: ${e.message}")
             postFallbackNotification(context, alarm, play)
+        }
+    }
+
+    /** 闹铃通知（全屏意图）：点开是闹铃模式的播放页，右上角“闹铃 HH:mm”，底部红色“关闭闹钟”。 */
+    private fun postAlarmNotification(context: Context, alarm: Alarm) {
+        try {
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                nm.createNotificationChannel(
+                    NotificationChannel(CHANNEL_ID, "闹铃", NotificationManager.IMPORTANCE_HIGH)
+                )
+            }
+            val playerIntent = Intent(context, PlayerDetailActivity::class.java).apply {
+                putExtra(PlayerDetailActivity.EXTRA_ALARM_MODE, true)
+                putExtra(PlayerDetailActivity.EXTRA_ALARM_TIME, alarm.timeText)
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            val playerPi = PendingIntent.getActivity(
+                context, alarm.id, playerIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val n = NotificationCompat.Builder(context, CHANNEL_ID)
+                .setSmallIcon(R.mipmap.ic_launcher)
+                .setContentTitle("闹铃：${alarm.stationName}")
+                .setContentText("正在播放，点击关闭闹钟")
+                .setContentIntent(playerPi)
+                .setFullScreenIntent(playerPi, true)
+                .setCategory(NotificationCompat.CATEGORY_ALARM)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setAutoCancel(true)
+                .build()
+            nm.notify(NOTIFY_ID_ALARM + alarm.id, n)
+        } catch (e: Exception) {
+            Log.w(TAG, "alarm notification failed: ${e.message}")
         }
     }
 

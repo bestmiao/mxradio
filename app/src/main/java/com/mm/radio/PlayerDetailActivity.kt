@@ -23,8 +23,17 @@ import kotlinx.coroutines.launch
 /**
  * 播放详情页：点电台 / 点底部播放条进入。
  * 大封面 + 台名 + 播放控制（上一台/播放暂停/下一台）+ 喜欢。
+ * 闹铃模式（闹铃响起时全屏弹出）：右上角显示“闹铃 HH:mm”徽章，底部多一个红色
+ * “关闭闹钟”按钮，点一下彻底停播；锁屏上也能显示。
  */
 class PlayerDetailActivity : AppCompatActivity() {
+
+    companion object {
+        /** 闹铃模式：从 AlarmReceiver 的全屏通知进来。 */
+        const val EXTRA_ALARM_MODE = "alarm_mode"
+        /** 闹铃时间，如 "07:30"，显示在徽章上。 */
+        const val EXTRA_ALARM_TIME = "alarm_time"
+    }
 
     private lateinit var repository: StationRepository
     private var mediaController: MediaController? = null
@@ -38,10 +47,18 @@ class PlayerDetailActivity : AppCompatActivity() {
     private lateinit var favIconView: ImageView
     private lateinit var favTextView: TextView
 
+    /** 闹铃模式：true = 这次是闹铃响起弹出的全屏播放页。 */
+    private var isAlarmMode = false
+    /** 闹铃模式下是否已经见过一次台（用来区分“播放还没开始”和“已经停播”）。 */
+    private var hasSeenStation = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_player_detail)
         repository = StationRepository(applicationContext)
+
+        isAlarmMode = intent.getBooleanExtra(EXTRA_ALARM_MODE, false)
+        val alarmTime = intent.getStringExtra(EXTRA_ALARM_TIME).orEmpty()
 
         artworkView = findViewById(R.id.detail_artwork)
         iconView = findViewById(R.id.detail_icon)
@@ -52,7 +69,37 @@ class PlayerDetailActivity : AppCompatActivity() {
         favIconView = findViewById(R.id.detail_fav_icon)
         favTextView = findViewById(R.id.detail_fav_text)
 
+        if (isAlarmMode) {
+            // 锁屏上也能显示 + 亮屏（API 27+ 用方法，API 26 用窗口标志兜底）。
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                setShowWhenLocked(true)
+                setTurnScreenOn(true)
+            } else {
+                @Suppress("DEPRECATION")
+                window.addFlags(
+                    android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
+                        or android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+                )
+            }
+            // 闹铃徽章 + 关闭闹钟按钮只在闹铃模式显示。
+            val badge = findViewById<TextView>(R.id.detail_alarm_badge)
+            badge.text = if (alarmTime.isNotEmpty()) "闹铃 $alarmTime" else "闹铃"
+            badge.visibility = View.VISIBLE
+            findViewById<View>(R.id.detail_stop_alarm).visibility = View.VISIBLE
+            findViewById<View>(R.id.detail_stop_hint).visibility = View.VISIBLE
+            // 闹铃模式下 20 秒还没开始播（台一直没来，多半是播失败了），直接关掉，别卡在空白页。
+            lifecycleScope.launch {
+                kotlinx.coroutines.delay(20000)
+                if (!hasSeenStation && !isFinishing) finish()
+            }
+        }
+
         findViewById<View>(R.id.detail_close).setOnClickListener { finish() }
+        findViewById<View>(R.id.detail_stop_alarm).setOnClickListener {
+            // 关闭闹钟 = 彻底停播（不是暂停），停完关掉本页。
+            sendServiceAction(RadioService.ACTION_STOP)
+            finish()
+        }
         playPauseBtn.setOnClickListener {
             mediaController?.let { if (it.isPlaying) it.pause() else it.play() }
         }
@@ -93,9 +140,13 @@ class PlayerDetailActivity : AppCompatActivity() {
 
     private fun updateUi(state: PlayerState.State) {
         val station = state.station ?: run {
+            // 闹铃模式刚打开时播放还没开始（台还没来），别急着关，等一下；
+            // 一旦见过台、后来又没了（点了关闭闹钟、停播了），再关。
+            if (isAlarmMode && !hasSeenStation) return
             finish()
             return
         }
+        hasSeenStation = true
         nameView.text = station.name
         // 副标题：识别到当前曲目就显示曲目（歌手 - 歌名），否则显示台的分类/格式/码率
         subtitleView.text = state.trackText ?: station.subtitle

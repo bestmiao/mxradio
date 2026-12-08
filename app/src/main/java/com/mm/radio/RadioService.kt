@@ -92,6 +92,8 @@ class RadioService : MediaSessionService() {
         const val ACTION_PREV_STATION = "com.mm.radio.PREV_STATION"
         const val ACTION_SET_SLEEP_TIMER = "com.mm.radio.SET_SLEEP_TIMER"
         const val ACTION_CANCEL_SLEEP_TIMER = "com.mm.radio.CANCEL_SLEEP_TIMER"
+        /** 彻底停播并退出服务（闹铃页“关闭闹钟”用）：停播 + 撤掉前台通知 + 停掉服务。 */
+        const val ACTION_STOP = "com.mm.radio.STOP"
         const val EXTRA_SLEEP_MINUTES = "sleep_minutes"
         const val EXTRA_UUID = "uuid"
         const val EXTRA_NAME = "name"
@@ -296,6 +298,11 @@ class RadioService : MediaSessionService() {
             ACTION_TOGGLE -> togglePlayPause()
             ACTION_NEXT_STATION -> playAdjacent(1)
             ACTION_PREV_STATION -> playAdjacent(-1)
+            ACTION_STOP -> {
+                stop()
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+            }
             ACTION_SET_SLEEP_TIMER -> {
                 val minutes = intent.getIntExtra(EXTRA_SLEEP_MINUTES, 0)
                 if (minutes > 0) setSleepTimer(minutes)
