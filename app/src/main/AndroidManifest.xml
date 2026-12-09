@@ -8,14 +8,6 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
-    <!-- 闹铃：开机后重新排程 -->
-    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <!-- 闹铃：setAlarmClock 精确触发。Android 16 上不声明这个会直接抛 SecurityException 崩溃
-         （2026-12-07 真机：OnePlus Android 16 上保存闹铃崩溃，FATAL EXCEPTION）。
-         USE_EXACT_ALARM 是普通权限，声明即自动授予，不用运行时申请；闹铃是 APP 的核心功能，符合用途。 -->
-    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
-    <!-- 闹铃全屏通知：闹铃响起时锁屏上全屏弹出播放页（带“关闭闹钟”按钮）。普通权限，声明即授予。 -->
-    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
 
     <application
         android:allowBackup="true"
@@ -40,16 +32,6 @@
             android:exported="false"
             android:theme="@style/Theme.MusicRadio" />
 
-        <activity
-            android:name=".TimerAlarmActivity"
-            android:exported="false"
-            android:theme="@style/Theme.MusicRadio" />
-
-        <activity
-            android:name=".AlarmEditActivity"
-            android:exported="false"
-            android:theme="@style/Theme.MusicRadio" />
-
         <service
             android:name=".RadioService"
             android:exported="false"
@@ -58,16 +40,6 @@
                 <action android:name="androidx.media3.session.MediaSessionService" />
             </intent-filter>
         </service>
-
-        <!-- 闹铃接收器：到点触发（显式 Intent，不用 intent-filter）+ 开机重排。
-             exported=false：系统广播（BOOT_COMPLETED）照样能收到，别的 APP 发不进来。 -->
-        <receiver
-            android:name=".alarm.AlarmReceiver"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="android.intent.action.BOOT_COMPLETED" />
-            </intent-filter>
-        </receiver>
 
         <receiver
             android:name=".widget.RadioWidgetProvider"

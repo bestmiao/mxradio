@@ -45,16 +45,6 @@
                 android:layout_width="0dp"
                 android:layout_height="0dp"
                 android:layout_weight="1" />
-
-            <!-- 闹铃入口：点开进闹铃列表页（2026-12-07 用户要求） -->
-            <ImageButton
-                android:id="@+id/alarm_button"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
-                android:layout_gravity="bottom"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="闹铃"
-                android:src="@drawable/ic_alarm" />
         </LinearLayout>
 
         <!-- 分类：5 个标题等宽铺满，左右两端与下方电台列表白框对齐（2026-12-07 用户确认） -->

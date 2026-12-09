@@ -2,11 +2,16 @@ package com.mm.radio
 
 import android.content.ComponentName
 import android.content.Intent
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
+import android.view.Gravity
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
@@ -22,17 +27,16 @@ import kotlinx.coroutines.launch
 
 /**
  * 播放详情页：点电台 / 点底部播放条进入。
- * 大封面 + 台名 + 播放控制（上一台/播放暂停/下一台）+ 喜欢。
- * 闹铃模式（闹铃响起时全屏弹出）：右上角显示“闹铃 HH:mm”徽章，底部多一个红色
- * “关闭闹钟”按钮，点一下彻底停播；锁屏上也能显示。
+ * 大封面 + 台名 + 播放控制（上一台/播放暂停/下一台）+ 喜欢 + 定时关闭
+ * （2026-12-09 1.0.10：闹钟拿掉，定时关闭放回详情页，喜欢行下面）。
+ * 定时逻辑在 RadioService 里（倒计时跑在 Service，黑屏/后台也生效），这里只负责
+ * 读 PlayerState.state 里的 sleepTimerEndMs 显示、发设定/取消的 Intent。
  */
 class PlayerDetailActivity : AppCompatActivity() {
 
     companion object {
-        /** 闹铃模式：从 AlarmReceiver 的全屏通知进来。 */
-        const val EXTRA_ALARM_MODE = "alarm_mode"
-        /** 闹铃时间，如 "07:30"，显示在徽章上。 */
-        const val EXTRA_ALARM_TIME = "alarm_time"
+        /** 定时关闭可选时长（分钟），与原来定时页一致。 */
+        private val SLEEP_TIMER_PRESETS = intArrayOf(15, 30, 60, 90)
     }
 
     private lateinit var repository: StationRepository
@@ -47,18 +51,20 @@ class PlayerDetailActivity : AppCompatActivity() {
     private lateinit var favIconView: ImageView
     private lateinit var favTextView: TextView
 
-    /** 闹铃模式：true = 这次是闹铃响起弹出的全屏播放页。 */
-    private var isAlarmMode = false
-    /** 闹铃模式下是否已经见过一次台（用来区分“播放还没开始”和“已经停播”）。 */
-    private var hasSeenStation = false
+    private lateinit var timerStatusRow: View
+    private lateinit var timerStatusText: TextView
+    private val timerChipViews = ArrayList<TimerChip>()
+
+    private class TimerChip(
+        val minutes: Int,
+        val root: FrameLayout,
+        val label: TextView,
+    )
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_player_detail)
         repository = StationRepository(applicationContext)
-
-        isAlarmMode = intent.getBooleanExtra(EXTRA_ALARM_MODE, false)
-        val alarmTime = intent.getStringExtra(EXTRA_ALARM_TIME).orEmpty()
 
         artworkView = findViewById(R.id.detail_artwork)
         iconView = findViewById(R.id.detail_icon)
@@ -69,37 +75,12 @@ class PlayerDetailActivity : AppCompatActivity() {
         favIconView = findViewById(R.id.detail_fav_icon)
         favTextView = findViewById(R.id.detail_fav_text)
 
-        if (isAlarmMode) {
-            // 锁屏上也能显示 + 亮屏（API 27+ 用方法，API 26 用窗口标志兜底）。
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-                setShowWhenLocked(true)
-                setTurnScreenOn(true)
-            } else {
-                @Suppress("DEPRECATION")
-                window.addFlags(
-                    android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
-                        or android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
-                )
-            }
-            // 闹铃徽章 + 关闭闹钟按钮只在闹铃模式显示。
-            val badge = findViewById<TextView>(R.id.detail_alarm_badge)
-            badge.text = if (alarmTime.isNotEmpty()) "闹铃 $alarmTime" else "闹铃"
-            badge.visibility = View.VISIBLE
-            findViewById<View>(R.id.detail_stop_alarm).visibility = View.VISIBLE
-            findViewById<View>(R.id.detail_stop_hint).visibility = View.VISIBLE
-            // 闹铃模式下 20 秒还没开始播（台一直没来，多半是播失败了），直接关掉，别卡在空白页。
-            lifecycleScope.launch {
-                kotlinx.coroutines.delay(20000)
-                if (!hasSeenStation && !isFinishing) finish()
-            }
-        }
+        buildTimerChips()
+        timerStatusRow = findViewById(R.id.timer_status_row)
+        timerStatusText = findViewById(R.id.timer_status_text)
+        findViewById<View>(R.id.timer_cancel_text).setOnClickListener { cancelTimer() }
 
         findViewById<View>(R.id.detail_close).setOnClickListener { finish() }
-        findViewById<View>(R.id.detail_stop_alarm).setOnClickListener {
-            // 关闭闹钟 = 彻底停播（不是暂停），停完关掉本页。
-            sendServiceAction(RadioService.ACTION_STOP)
-            finish()
-        }
         playPauseBtn.setOnClickListener {
             mediaController?.let { if (it.isPlaying) it.pause() else it.play() }
         }
@@ -114,6 +95,7 @@ class PlayerDetailActivity : AppCompatActivity() {
         lifecycleScope.launch {
             PlayerState.state.collect { state ->
                 updateUi(state)
+                updateTimerUi(state.sleepTimerEndMs)
                 state.error?.let {
                     Toast.makeText(this@PlayerDetailActivity, it, Toast.LENGTH_SHORT).show()
                     PlayerState.clearError()
@@ -138,15 +120,117 @@ class PlayerDetailActivity : AppCompatActivity() {
         }
     }
 
+    /** 定时关闭选项：4 个等宽药丸，选中浅红底 + 红字，未选中玻璃底。 */
+    private fun buildTimerChips() {
+        val group = findViewById<LinearLayout>(R.id.timer_options)
+        val density = resources.displayMetrics.density
+        for ((i, minutes) in SLEEP_TIMER_PRESETS.withIndex()) {
+            val frame = FrameLayout(this).apply {
+                minimumHeight = (38 * density).toInt()
+                val halfGap = (4 * density).toInt()
+                layoutParams = LinearLayout.LayoutParams(
+                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+                ).apply {
+                    marginStart = if (i == 0) 0 else halfGap
+                    marginEnd = if (i == SLEEP_TIMER_PRESETS.size - 1) 0 else halfGap
+                }
+                isClickable = true
+                setOnClickListener { setTimer(minutes) }
+            }
+            val label = TextView(this).apply {
+                text = "$minutes 分钟"
+                gravity = Gravity.CENTER
+                textSize = 15f
+                layoutParams = FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER
+                )
+            }
+            frame.addView(label)
+            group.addView(frame)
+            timerChipViews.add(TimerChip(minutes, frame, label))
+        }
+    }
+
+    private fun updateTimerChips(selectedMinutes: Int) {
+        for (chip in timerChipViews) {
+            val selected = chip.minutes == selectedMinutes
+            chip.root.background = timerPillDrawable(selected)
+            chip.label.setTextColor(
+                if (selected) ContextCompat.getColor(this, R.color.accent)
+                else ContextCompat.getColor(this, R.color.text_primary)
+            )
+            chip.label.paint.isFakeBoldText = selected
+        }
+    }
+
+    private fun timerPillDrawable(selected: Boolean): GradientDrawable {
+        val density = resources.displayMetrics.density
+        return GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 19 * density
+            setColor(
+                ContextCompat.getColor(
+                    this@PlayerDetailActivity,
+                    if (selected) R.color.accent_pale else R.color.glass_fill
+                )
+            )
+            setStroke(
+                (1 * density).toInt(),
+                ContextCompat.getColor(this@PlayerDetailActivity, R.color.glass_stroke)
+            )
+        }
+    }
+
+    /**
+     * 按 Service 里的到期时间刷新定时区：有定时就显示“还剩 X 分钟”+ 取消定时，
+     * 没定时就不显示倒计时行。选项高亮只在剩余分钟正好等于某个档位时亮（刚定上时）；
+     * 时间走过去、剩余分钟不再等于档位时，倒计时行是唯一准数，不再硬亮某个选项。
+     */
+    private fun updateTimerUi(sleepTimerEndMs: Long) {
+        val remainingMs = sleepTimerEndMs - SystemClock.elapsedRealtime()
+        if (sleepTimerEndMs > 0L && remainingMs > 0L) {
+            val remainingMin = ((remainingMs + 59_999L) / 60_000L).toInt()
+            timerStatusText.text = "还剩 $remainingMin 分钟"
+            timerStatusRow.visibility = View.VISIBLE
+            val match = SLEEP_TIMER_PRESETS.firstOrNull { it == remainingMin } ?: -1
+            updateTimerChips(match)
+        } else {
+            timerStatusRow.visibility = View.GONE
+            updateTimerChips(-1)
+        }
+    }
+
+    private fun setTimer(minutes: Int) {
+        val intent = Intent(this, RadioService::class.java).apply {
+            action = RadioService.ACTION_SET_SLEEP_TIMER
+            putExtra(RadioService.EXTRA_SLEEP_MINUTES, minutes)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            startForegroundService(intent)
+        } else {
+            startService(intent)
+        }
+        Toast.makeText(this, "已设置 ${minutes}分钟后停止", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun cancelTimer() {
+        val intent = Intent(this, RadioService::class.java).apply {
+            action = RadioService.ACTION_CANCEL_SLEEP_TIMER
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            startForegroundService(intent)
+        } else {
+            startService(intent)
+        }
+        Toast.makeText(this, "已取消定时", Toast.LENGTH_SHORT).show()
+    }
+
     private fun updateUi(state: PlayerState.State) {
         val station = state.station ?: run {
-            // 闹铃模式刚打开时播放还没开始（台还没来），别急着关，等一下；
-            // 一旦见过台、后来又没了（点了关闭闹钟、停播了），再关。
-            if (isAlarmMode && !hasSeenStation) return
             finish()
             return
         }
-        hasSeenStation = true
         nameView.text = station.name
         // 副标题：识别到当前曲目就显示曲目（歌手 - 歌名），否则显示台的分类/格式/码率
         subtitleView.text = state.trackText ?: station.subtitle

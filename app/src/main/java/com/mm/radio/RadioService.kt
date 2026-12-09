@@ -92,8 +92,6 @@ class RadioService : MediaSessionService() {
         const val ACTION_PREV_STATION = "com.mm.radio.PREV_STATION"
         const val ACTION_SET_SLEEP_TIMER = "com.mm.radio.SET_SLEEP_TIMER"
         const val ACTION_CANCEL_SLEEP_TIMER = "com.mm.radio.CANCEL_SLEEP_TIMER"
-        /** 彻底停播并退出服务（闹铃页“关闭闹钟”用）：停播 + 撤掉前台通知 + 停掉服务。 */
-        const val ACTION_STOP = "com.mm.radio.STOP"
         const val EXTRA_SLEEP_MINUTES = "sleep_minutes"
         const val EXTRA_UUID = "uuid"
         const val EXTRA_NAME = "name"
@@ -274,7 +272,7 @@ class RadioService : MediaSessionService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
-        // 先占前台：闹铃冷启动时，Media3 的媒体通知来得太慢会超 5 秒被系统杀掉
+        // 先占前台：冷启动时，Media3 的媒体通知来得太慢会超 5 秒被系统杀掉
         val fgTitle = if (intent?.action == ACTION_PLAY_STATION) {
             intent.getStringExtra(EXTRA_NAME)?.takeIf { it.isNotEmpty() } ?: "MXRadio"
         } else {
@@ -298,11 +296,6 @@ class RadioService : MediaSessionService() {
             ACTION_TOGGLE -> togglePlayPause()
             ACTION_NEXT_STATION -> playAdjacent(1)
             ACTION_PREV_STATION -> playAdjacent(-1)
-            ACTION_STOP -> {
-                stop()
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
-            }
             ACTION_SET_SLEEP_TIMER -> {
                 val minutes = intent.getIntExtra(EXTRA_SLEEP_MINUTES, 0)
                 if (minutes > 0) setSleepTimer(minutes)
@@ -401,10 +394,10 @@ class RadioService : MediaSessionService() {
     }
 
     /**
-     * 立刻进前台（闹铃冷启动的关键修复）：
-     * 接收器用 startForegroundService 起服务后，系统只给约 5 秒让服务调 startForeground；
+     * 立刻进前台（冷启动保护）：
+     * startForegroundService 起服务后，系统只给约 5 秒让服务调 startForeground；
      * 原来全靠 Media3 在播放器出声后才发媒体通知来转前台——冷启动 + 慢流 + 起播缓冲 5 秒
-     * 很容易超时，服务直接被系统杀掉，闹铃就“不响”。这里一进来就先占一个前台通知，
+     * 很容易超时，服务直接被系统杀掉。这里一进来就先占一个前台通知，
      * 等播放器 READY、Media3 的媒体通知接手后，再把这个占位通知撤掉。
      */
     private fun promoteToForegroundNow(title: String) {
