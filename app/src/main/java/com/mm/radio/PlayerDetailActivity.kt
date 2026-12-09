@@ -80,7 +80,6 @@ class PlayerDetailActivity : AppCompatActivity() {
         timerStatusText = findViewById(R.id.timer_status_text)
         findViewById<View>(R.id.timer_cancel_text).setOnClickListener { cancelTimer() }
 
-        findViewById<View>(R.id.detail_close).setOnClickListener { finish() }
         playPauseBtn.setOnClickListener {
             mediaController?.let { if (it.isPlaying) it.pause() else it.play() }
         }
