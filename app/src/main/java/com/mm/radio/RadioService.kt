@@ -315,6 +315,9 @@ class RadioService : MediaSessionService() {
         waitingForNetwork = false
         resumeOnReconnect = false
         currentStation = station
+        // 记下上次听的台：定时播放默认就播它（存在独立的 scheduled_play prefs，
+        // 不动收藏/台单存储；自动换台也会记——那就是当时在听的台）
+        ScheduledPlayPrefs(this).recordLastPlayed(station.uuid)
         candidates = station.urls
         candidateIndex = 0
         // 初始封面：缓存有台 logo 就用台 logo；没有就先用 APP 图标兜底（不留空白），

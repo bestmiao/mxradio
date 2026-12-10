@@ -6,7 +6,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
-import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
 import android.view.Gravity
@@ -19,6 +18,7 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
@@ -44,7 +44,7 @@ class MainActivity : AppCompatActivity() {
 
     private var currentCategory = Station.CAT_FAVORITE
 
-    /** 一个分类 chip：标题居中（2026-12-07 1.0.9：勾已取消，红底即选中）。 */
+    /** 一个分类 chip：标题居中（2026-12-10 1.0.11 彩色字体：每个分类自带颜色，选中加粗）。 */
     private class ChipView(
         val cat: String,
         val root: FrameLayout,
@@ -85,7 +85,10 @@ class MainActivity : AppCompatActivity() {
         // 2026-12-07 1.0.10：收藏改名“喜欢”，移到第一个
         // 2026-12-07：5 个标题等宽铺满，左右两端与下方电台列表对齐，不超出白框
         // 标题必须各自居中：2026-12-07 1.0.9 取消了选中勾（勾会挤到标题上把字往右顶，
-        // 真机截图确认），红底即选中；标题 TextView 在 FrameLayout 里居中。
+        // 真机截图确认）；2026-12-10 1.0.11 彩色字体：字永远是本分类颜色，选中加粗；
+        // 标题 TextView 在 FrameLayout 里居中。
+        // 2026-12-10 1.0.11 美化：includeFontPadding=false 去掉字体上下多余空白，
+        // 字形才真正落在框正中间（不然看着偏上）。
         val chipGroup = findViewById<LinearLayout>(R.id.category_chips)
         val categories = listOf(
             Station.CAT_FAVORITE, Station.CAT_MANDARIN, Station.CAT_JP_KR,
@@ -112,6 +115,7 @@ class MainActivity : AppCompatActivity() {
             val label = TextView(this).apply {
                 text = cat
                 gravity = Gravity.CENTER
+                includeFontPadding = false
                 textSize = 14f
                 layoutParams = FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.WRAP_CONTENT,
@@ -123,6 +127,12 @@ class MainActivity : AppCompatActivity() {
             chipViews.add(ChipView(cat, frame, label))
         }
         updateChipSelection()
+
+        // 定时播放入口（1.0.11）：chips 下方一行小字，点开设置页；回来刷新下次文案
+        findViewById<View>(R.id.scheduled_play_entry).setOnClickListener {
+            startActivity(Intent(this, ScheduledPlayActivity::class.java))
+        }
+        updateScheduledPlayEntry()
 
         // 底部播放条（点一下进播放详情页）
         nowPlayingBar = findViewById(R.id.now_playing_bar)
@@ -163,6 +173,14 @@ class MainActivity : AppCompatActivity() {
     override fun onStart() {
         super.onStart()
         applyFilter() // 从喜欢回来刷新
+        updateScheduledPlayEntry() // 从定时播放设置页回来刷新下次文案
+    }
+
+    /** 定时播放入口的小字文案：开启时显示下次时间，否则显示“未开启”。 */
+    private fun updateScheduledPlayEntry() {
+        val prefs = ScheduledPlayPrefs(this)
+        findViewById<TextView>(R.id.scheduled_play_summary).text =
+            if (prefs.enabled) prefs.nextTriggerText() else "未开启"
     }
 
     private fun connectMediaController() {
@@ -180,34 +198,40 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** 圆角药丸底：选中红底，未选中半透明玻璃底 + 细亮边。 */
-    private fun pillDrawable(selected: Boolean): GradientDrawable {
+    /** 分类颜色（2026-12-10 1.0.11 彩色字体，v8 图）：字色 + 浅底。 */
+    private fun categoryColors(cat: String): Pair<Int, Int> = when (cat) {
+        Station.CAT_FAVORITE -> R.color.accent to R.color.accent_pale
+        Station.CAT_MANDARIN -> R.color.cat_orange to R.color.cat_orange_pale
+        Station.CAT_JP_KR -> R.color.cat_teal to R.color.cat_teal_pale
+        Station.CAT_WESTERN -> R.color.cat_blue to R.color.cat_blue_pale
+        else -> R.color.cat_purple to R.color.cat_purple_pale
+    }
+
+    /** 圆角药丸底：浅底 + 本色描边，选中描边更深。 */
+    private fun pillDrawable(cat: String, selected: Boolean): GradientDrawable {
         val density = resources.displayMetrics.density
+        val (colorRes, paleRes) = categoryColors(cat)
+        val color = ContextCompat.getColor(this, colorRes)
         return GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = 20 * density
-            setColor(
-                ContextCompat.getColor(
-                    this@MainActivity,
-                    if (selected) R.color.accent else R.color.glass_fill
-                )
-            )
+            setColor(ContextCompat.getColor(this@MainActivity, paleRes))
             setStroke(
                 (1 * density).toInt(),
-                ContextCompat.getColor(this@MainActivity, R.color.glass_stroke)
+                ColorUtils.setAlphaComponent(color, if (selected) 170 else 70)
             )
         }
     }
 
-    /** 按当前分类刷新 5 个 chips 的选中态（底色/字色；勾已取消，红底即选中）。 */
+    /** 按当前分类刷新 5 个 chips：字永远是本分类颜色，选中加粗。 */
     private fun updateChipSelection() {
         for (cv in chipViews) {
             val selected = cv.cat == currentCategory
-            cv.root.background = pillDrawable(selected)
+            cv.root.background = pillDrawable(cv.cat, selected)
             cv.label.setTextColor(
-                if (selected) Color.WHITE
-                else ContextCompat.getColor(this, R.color.text_primary)
+                ContextCompat.getColor(this, categoryColors(cv.cat).first)
             )
+            cv.label.paint.isFakeBoldText = selected
         }
     }
 

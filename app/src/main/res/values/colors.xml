@@ -24,4 +24,19 @@
     <color name="bg_grad_top">#DCEBFA</color>
     <color name="bg_grad_mid">#F2E6F7</color>
     <color name="bg_grad_bottom">#DFF4EE</color>
+
+    <!-- 彩色字体（1.0.11 定时播放 v8 图）：分类 chips 各一个颜色 + 浅底 -->
+    <color name="cat_orange">#FF831B</color>
+    <color name="cat_orange_pale">#FFF0DC</color>
+    <color name="cat_teal">#17A2B8</color>
+    <color name="cat_teal_pale">#DCF5F8</color>
+    <color name="cat_blue">#4A90D9</color>
+    <color name="cat_blue_pale">#E4EEFC</color>
+    <color name="cat_purple">#9B59B6</color>
+    <color name="cat_purple_pale">#F2E6F7</color>
+    <!-- 星期药丸：周六绿、周日玫红（周一到周五复用上面五个颜色） -->
+    <color name="day_green">#07C160</color>
+    <color name="day_green_pale">#DCF5E8</color>
+    <color name="day_rose">#E84393</color>
+    <color name="day_rose_pale">#FDE6F0</color>
 </resources>
