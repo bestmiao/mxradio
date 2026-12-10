@@ -128,12 +128,6 @@ class MainActivity : AppCompatActivity() {
         }
         updateChipSelection()
 
-        // 定时播放入口（1.0.11）：chips 下方一行小字，点开设置页；回来刷新下次文案
-        findViewById<View>(R.id.scheduled_play_entry).setOnClickListener {
-            startActivity(Intent(this, ScheduledPlayActivity::class.java))
-        }
-        updateScheduledPlayEntry()
-
         // 底部播放条（点一下进播放详情页）
         nowPlayingBar = findViewById(R.id.now_playing_bar)
         nowPlayingName = findViewById(R.id.now_playing_name)
@@ -173,14 +167,6 @@ class MainActivity : AppCompatActivity() {
     override fun onStart() {
         super.onStart()
         applyFilter() // 从喜欢回来刷新
-        updateScheduledPlayEntry() // 从定时播放设置页回来刷新下次文案
-    }
-
-    /** 定时播放入口的小字文案：开启时显示下次时间，否则显示“未开启”。 */
-    private fun updateScheduledPlayEntry() {
-        val prefs = ScheduledPlayPrefs(this)
-        findViewById<TextView>(R.id.scheduled_play_summary).text =
-            if (prefs.enabled) prefs.nextTriggerText() else "未开启"
     }
 
     private fun connectMediaController() {

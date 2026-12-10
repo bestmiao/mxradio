@@ -8,8 +8,6 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
-    <!-- 定时播放：开机重排闹钟（setAlarmClock 本身不需要 SCHEDULE_EXACT_ALARM 权限） -->
-    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
         android:allowBackup="true"
@@ -33,22 +31,6 @@
             android:name=".PlayerDetailActivity"
             android:exported="false"
             android:theme="@style/Theme.MusicRadio" />
-
-        <activity
-            android:name=".ScheduledPlayActivity"
-            android:exported="false"
-            android:theme="@style/Theme.MusicRadio" />
-
-        <!-- 定时播放触发器：到点播台 + 开机重排。exported=false 即可——
-             BOOT_COMPLETED 是系统广播，系统能发给非导出 Receiver；
-             定时触发用的也是本应用自己的 PendingIntent。 -->
-        <receiver
-            android:name=".ScheduledPlayReceiver"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="android.intent.action.BOOT_COMPLETED" />
-            </intent-filter>
-        </receiver>
 
         <service
             android:name=".RadioService"
