@@ -46,6 +46,28 @@ class ScheduledPlayActivity : AppCompatActivity() {
         repository.load {} // 读缓存，拿台单给选台用
 
         enableSwitch = findViewById(R.id.scheduled_enable_switch)
+        // 开关颜色改在代码里设（不用 res/color/ 的 ColorStateList 文件，避免旧
+        // 源码缺文件时布局加载直接崩溃——1.0.11 定时播放打不开就是这个原因）：
+        // 圆点常白；轨道开=红、关=浅灰。
+        val thumbStates = arrayOf(
+            intArrayOf(android.R.attr.state_checked),
+            intArrayOf(-android.R.attr.state_checked),
+        )
+        val white = ContextCompat.getColor(this, android.R.color.white)
+        enableSwitch.thumbTintList = android.content.res.ColorStateList(
+            thumbStates, intArrayOf(white, white)
+        )
+        val trackStates = arrayOf(
+            intArrayOf(android.R.attr.state_checked),
+            intArrayOf(-android.R.attr.state_checked),
+        )
+        enableSwitch.trackTintList = android.content.res.ColorStateList(
+            trackStates,
+            intArrayOf(
+                ContextCompat.getColor(this, R.color.accent),
+                ContextCompat.getColor(this, android.R.color.darker_gray),
+            )
+        )
         timeText = findViewById(R.id.scheduled_time_text)
         nextText = findViewById(R.id.scheduled_next_text)
         stationText = findViewById(R.id.scheduled_station_text)
