@@ -172,7 +172,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * 最近播放（1.0.15）：分类 chips 下方横向一排，最新在前，点一下直接播。
+     * 最近播放（1.0.15，1.0.16 药丸改小）：分类 chips 下方横向一排，最新在前，点一下直接播。
      * 只显示台单里还存在的台（台被刷新清掉/去重合并后自动消失）；没有记录整行隐藏。
      * 正在播的台药丸描边加深。记录由 RadioService 在台出声后写（见 recordRecent）。
      */
@@ -193,19 +193,19 @@ class MainActivity : AppCompatActivity() {
             val selected = station.uuid == playingUuid
             val chip = TextView(this).apply {
                 text = station.name
-                textSize = 13f
+                textSize = 11.5f
                 includeFontPadding = false
                 gravity = Gravity.CENTER
                 maxLines = 1
                 setTextColor(ContextCompat.getColor(this@MainActivity, R.color.cat_blue))
                 paint.isFakeBoldText = selected
                 setPadding(
-                    (12 * density).toInt(), (6 * density).toInt(),
-                    (12 * density).toInt(), (6 * density).toInt()
+                    (9 * density).toInt(), (4 * density).toInt(),
+                    (9 * density).toInt(), (4 * density).toInt()
                 )
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.RECTANGLE
-                    cornerRadius = 20 * density
+                    cornerRadius = 14 * density
                     setColor(ContextCompat.getColor(this@MainActivity, R.color.cat_blue_pale))
                     setStroke(
                         (1 * density).toInt(),
@@ -218,7 +218,7 @@ class MainActivity : AppCompatActivity() {
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { marginEnd = (8 * density).toInt() }
+                ).apply { marginEnd = (6 * density).toInt() }
                 isClickable = true
                 setOnClickListener { playStation(station) }
             }
