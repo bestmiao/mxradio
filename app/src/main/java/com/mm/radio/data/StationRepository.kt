@@ -340,6 +340,12 @@ class StationRepository(private val context: Context) {
             "香港电台第二" to "rthk2",
             "rthk2" to "rthk2",
             "rthkradio2" to "rthk2",
+            // 2026-12-17 新增台：API 英文名/异名与内置名对不上的登记别名，刷新不重复
+            "爱fm" to "aifm",
+            "aifm" to "aifm",
+            "上海动感101" to "动感101",
+            "haofm" to "963好fm",
+            "963haofm" to "963好fm",
         )
 
         /** 繁体转简体常用字（台名归一化用，只收电台名里常见的）。 */
