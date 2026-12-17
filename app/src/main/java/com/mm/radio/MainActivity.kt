@@ -149,6 +149,7 @@ class MainActivity : AppCompatActivity() {
                 adapter.playingUuid = state.station?.uuid
                 adapter.isPlaying = state.isPlaying
                 updateNowPlayingBar(state)
+                refreshRecent()
                 state.error?.let {
                     Toast.makeText(this@MainActivity, it, Toast.LENGTH_SHORT).show()
                     PlayerState.clearError()
@@ -157,7 +158,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         // 加载台单（内置 + 缓存，过期则后台自动更新）
-        repository.load { runOnUiThread { applyFilter() } }
+        repository.load { runOnUiThread { applyFilter(); refreshRecent() } }
         connectMediaController()
 
         // 检查新版本（每天最多一次，失败静默）
@@ -167,6 +168,62 @@ class MainActivity : AppCompatActivity() {
     override fun onStart() {
         super.onStart()
         applyFilter() // 从喜欢回来刷新
+        refreshRecent() // 最近播放也刷新（后台切台/磁贴播放后回来能看到）
+    }
+
+    /**
+     * 最近播放（1.0.15）：分类 chips 下方横向一排，最新在前，点一下直接播。
+     * 只显示台单里还存在的台（台被刷新清掉/去重合并后自动消失）；没有记录整行隐藏。
+     * 正在播的台药丸描边加深。记录由 RadioService 在台出声后写（见 recordRecent）。
+     */
+    private fun refreshRecent() {
+        val row = findViewById<View>(R.id.recent_row)
+        val chips = findViewById<LinearLayout>(R.id.recent_chips)
+        val byUuid = repository.stations.associateBy { it.uuid }
+        val recent = repository.recentUuids().mapNotNull { byUuid[it] }
+        if (recent.isEmpty()) {
+            row.visibility = View.GONE
+            return
+        }
+        row.visibility = View.VISIBLE
+        chips.removeAllViews()
+        val density = resources.displayMetrics.density
+        val playingUuid = PlayerState.state.value.station?.uuid
+        for (station in recent) {
+            val selected = station.uuid == playingUuid
+            val chip = TextView(this).apply {
+                text = station.name
+                textSize = 13f
+                includeFontPadding = false
+                gravity = Gravity.CENTER
+                maxLines = 1
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.cat_blue))
+                paint.isFakeBoldText = selected
+                setPadding(
+                    (12 * density).toInt(), (6 * density).toInt(),
+                    (12 * density).toInt(), (6 * density).toInt()
+                )
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = 20 * density
+                    setColor(ContextCompat.getColor(this@MainActivity, R.color.cat_blue_pale))
+                    setStroke(
+                        (1 * density).toInt(),
+                        ColorUtils.setAlphaComponent(
+                            ContextCompat.getColor(this@MainActivity, R.color.cat_blue),
+                            if (selected) 200 else 80
+                        )
+                    )
+                }
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { marginEnd = (8 * density).toInt() }
+                isClickable = true
+                setOnClickListener { playStation(station) }
+            }
+            chips.addView(chip)
+        }
     }
 
     private fun connectMediaController() {

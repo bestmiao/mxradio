@@ -8,5 +8,8 @@
         <item name="colorAccent">@color/accent</item>
         <item name="android:windowBackground">@color/background</item>
         <item name="chipStyle">@style/Widget.Material3.Chip.Filter</item>
+        <!-- targetSdk 35 起系统强制边缘到边缘，顶栏会钻到状态栏底下；
+             界面是按旧版式排的，先关掉强制保持原样（1.0.15 底层升级） -->
+        <item name="android:windowOptOutEdgeToEdgeEnforcement">true</item>
     </style>
 </resources>

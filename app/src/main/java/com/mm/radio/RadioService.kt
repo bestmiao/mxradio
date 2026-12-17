@@ -24,7 +24,11 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.audio.TeeAudioProcessor
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.session.MediaSession
@@ -35,7 +39,9 @@ import com.mm.radio.data.ArtworkLoader
 import com.mm.radio.data.RadioBrowserApi
 import com.mm.radio.data.StationRepository
 import com.mm.radio.model.Station
+import com.mm.radio.player.LoudnessNormalizer
 import com.mm.radio.player.PlayerState
+import com.mm.radio.tile.RadioTileService
 import com.mm.radio.widget.RadioWidgetProvider
 import java.io.ByteArrayOutputStream
 import java.text.SimpleDateFormat
@@ -83,6 +89,13 @@ class RadioService : MediaSessionService() {
     private var sleepTimerEndMs = 0L
     private var sleepTimerRunnable: Runnable? = null
     private var sleepTimerTickRunnable: Runnable? = null
+    /** 定时淡出（1.0.15 默认开，无单独设置）：最后 30 秒音量慢慢降到 0 再停，睡觉不惊醒。 */
+    private var sleepFadeRunnable: Runnable? = null
+    private var fadeGain = 1f
+    /** 音量均衡（1.0.15 默认开，无单独设置）：量 PCM 响度压响台，见 LoudnessNormalizer。 */
+    private val loudnessNormalizer = LoudnessNormalizer { mainHandler.post { applyVolume() } }
+    /** 最近播放只记一次/台：上次已记录的台 uuid（换源重挂 READY 不重复记）。 */
+    private var lastRecentRecordedUuid: String? = null
 
     companion object {
         private const val TAG = "RadioService"
@@ -100,6 +113,7 @@ class RadioService : MediaSessionService() {
         const val EXTRA_BITRATE = "bitrate"
         const val EXTRA_CODEC = "codec"
         const val EXTRA_FAVICON = "favicon"
+        private const val SLEEP_FADE_MS = 30_000L // 定时关闭最后 30 秒淡出（默认开）
         private const val READY_TIMEOUT_MS = 8_000L // 8 秒没 READY 就当播不了，换源（用户定：5 秒太紧、15 秒太久，8 秒正好）
         private const val ICY_REVERT_COOLDOWN_MS = 120_000L // 同一 ICY 垃圾标题 120 秒内只处理一次
         private const val CHANNEL_ID = "mxradio_playback" // 播放已结束通知的渠道
@@ -140,7 +154,19 @@ class RadioService : MediaSessionService() {
                 10_000   // bufferForPlaybackAfterRebufferMs：卡住后攒够 10 秒再续播
             )
             .build()
-        player = ExoPlayer.Builder(this)
+        // 音量均衡的测量点：TeeAudioProcessor 旁路一份 PCM 给 LoudnessNormalizer 量响度
+        val renderersFactory = object : DefaultRenderersFactory(this) {
+            override fun buildAudioSink(
+                context: Context,
+                enableFloatOutput: Boolean,
+                enableAudioTrackPlaybackParams: Boolean,
+            ): AudioSink = DefaultAudioSink.Builder(context)
+                .setEnableFloatOutput(enableFloatOutput)
+                .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                .setAudioProcessors(arrayOf(TeeAudioProcessor(loudnessNormalizer)))
+                .build()
+        }
+        player = ExoPlayer.Builder(this, renderersFactory)
             .setLoadControl(loadControl)
             .setAudioAttributes(audioAttributes, true) // 自动处理音频焦点
             .setHandleAudioBecomingNoisy(true) // 耳机拔出自动暂停
@@ -314,6 +340,7 @@ class RadioService : MediaSessionService() {
         // 手动选台：重新开始一轮；断网等待也清掉（用户自己动手了，不用自动续播那套）
         waitingForNetwork = false
         resumeOnReconnect = false
+        loudnessNormalizer.reset() // 新台重新量响度，不带上一个台的增益
         currentStation = station
         candidates = station.urls
         candidateIndex = 0
@@ -346,6 +373,7 @@ class RadioService : MediaSessionService() {
             }
         }
         RadioWidgetProvider.updateAll(this)
+        RadioTileService.requestUpdate(this)
         // 同名台可能还有更多备用地址，后台补拉一次（不阻塞播放）
         Thread {
             try {
@@ -476,9 +504,16 @@ class RadioService : MediaSessionService() {
         }
     }
 
+    /** 实际音量 = 音量均衡增益 × 定时淡出增益（两样都默认开、都没有单独设置项）。 */
+    private fun applyVolume() {
+        player?.volume = (loudnessNormalizer.gain * fadeGain).coerceIn(0f, 1f)
+    }
+
     fun stop() {
         cancelReadyTimeout()
         cancelSleepTimer()
+        loudnessNormalizer.reset()
+        lastRecentRecordedUuid = null
         waitingForNetwork = false
         resumeOnReconnect = false
         player?.stop()
@@ -505,6 +540,22 @@ class RadioService : MediaSessionService() {
         val expiry = Runnable { stopBySleepTimer() }
         sleepTimerRunnable = expiry
         mainHandler.postDelayed(expiry, minutes * 60_000L)
+        // 定时淡出（默认开）：最后 30 秒每 250ms 把音量按剩余比例降一点，到点正好为 0。
+        val fadeStartDelay = (minutes * 60_000L - SLEEP_FADE_MS).coerceAtLeast(0L)
+        val fade = object : Runnable {
+            override fun run() {
+                if (sleepTimerEndMs == 0L) return
+                val remaining = sleepTimerEndMs - SystemClock.elapsedRealtime()
+                fadeGain = (remaining.toFloat() / SLEEP_FADE_MS).coerceIn(0f, 1f)
+                applyVolume()
+                if (remaining > 0) {
+                    sleepFadeRunnable = this
+                    mainHandler.postDelayed(this, 250L)
+                }
+            }
+        }
+        sleepFadeRunnable = fade
+        mainHandler.postDelayed(fade, fadeStartDelay)
         // 每 30 秒推一次状态，让详情页的剩余时间刷新。
         val tick = object : Runnable {
             override fun run() {
@@ -523,6 +574,12 @@ class RadioService : MediaSessionService() {
     fun cancelSleepTimer() {
         sleepTimerRunnable?.let { mainHandler.removeCallbacks(it) }
         sleepTimerRunnable = null
+        sleepFadeRunnable?.let { mainHandler.removeCallbacks(it) }
+        sleepFadeRunnable = null
+        if (fadeGain != 1f) {
+            fadeGain = 1f // 淡出中途取消定时：音量立刻恢复
+            applyVolume()
+        }
         sleepTimerTickRunnable?.let { mainHandler.removeCallbacks(it) }
         sleepTimerTickRunnable = null
         if (sleepTimerEndMs != 0L) {
@@ -736,6 +793,13 @@ class RadioService : MediaSessionService() {
                     } catch (e: Exception) {
                     }
                     PlayerState.update { it.copy(isPlaying = p.isPlaying, isBuffering = false) }
+                    // 最近播放：台真正出声才记（换源失败/自动跳台不污染），同台只记一次
+                    currentStation?.let { st ->
+                        if (st.uuid != lastRecentRecordedUuid) {
+                            lastRecentRecordedUuid = st.uuid
+                            StationRepository(applicationContext).recordRecent(st.uuid)
+                        }
+                    }
                     Log.i(TAG, "READY source ${candidateIndex + 1}/${candidates.size} in ${System.currentTimeMillis() - startTimeMs}ms")
                 }
                 Player.STATE_BUFFERING -> {
@@ -764,6 +828,7 @@ class RadioService : MediaSessionService() {
             }
             PlayerState.update { it.copy(isPlaying = isPlaying, isBuffering = false) }
             RadioWidgetProvider.updateAll(this@RadioService)
+            RadioTileService.requestUpdate(this@RadioService)
         }
 
         override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) {
