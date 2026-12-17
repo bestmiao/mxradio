@@ -39,21 +39,6 @@ class StationRepository(private val context: Context) {
         prefs.edit().putStringSet(KEY_FAVORITES, set).apply()
     }
 
-    /** 最近播放的 uuid（最新在前，最多 12 个；1.0.15）。顺序要保住，所以存 JSON 数组不用 Set。 */
-    fun recentUuids(): List<String> = try {
-        val arr = JSONArray(prefs.getString(KEY_RECENT, "[]") ?: "[]")
-        (0 until arr.length()).map { arr.getString(it) }
-    } catch (e: Exception) {
-        emptyList()
-    }
-
-    /** 记一次最近播放（台真正出声后由 RadioService 调；重复的挪到最前）。 */
-    fun recordRecent(uuid: String) {
-        if (uuid.isEmpty()) return
-        val list = (listOf(uuid) + recentUuids().filter { it != uuid }).take(MAX_RECENT)
-        prefs.edit().putString(KEY_RECENT, JSONArray(list).toString()).apply()
-    }
-
     /** 启动时调用：先读缓存，再决定是否后台刷新。回调在主线程触发。 */
     fun load(onStationsChanged: () -> Unit) {
         loadCache()
@@ -331,8 +316,6 @@ class StationRepository(private val context: Context) {
         private const val TAG = "StationRepository"
         private const val KEY_FAVORITES = "favorites"
         private const val KEY_LAST_UPDATED = "last_updated"
-        private const val KEY_RECENT = "recent_uuids"
-        private const val MAX_RECENT = 12
         /** 上次刷新时全部候选地址都被 Radio Browser 判定失效的内置台 uuid：连续两次才去掉，避免一次误判删掉好台。 */
         private const val KEY_DEAD_ONCE = "dead_once_uuids"
         /** 台单刷新窗口：6 小时，锚点 00:00 / 06:00 / 12:00 / 18:00（2026-12-07 用户要求，从凌晨 00:00 开始）。

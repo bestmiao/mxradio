@@ -94,8 +94,6 @@ class RadioService : MediaSessionService() {
     private var fadeGain = 1f
     /** 音量均衡（1.0.15 默认开，无单独设置）：量 PCM 响度压响台，见 LoudnessNormalizer。 */
     private val loudnessNormalizer = LoudnessNormalizer { mainHandler.post { applyVolume() } }
-    /** 最近播放只记一次/台：上次已记录的台 uuid（换源重挂 READY 不重复记）。 */
-    private var lastRecentRecordedUuid: String? = null
 
     companion object {
         private const val TAG = "RadioService"
@@ -513,7 +511,6 @@ class RadioService : MediaSessionService() {
         cancelReadyTimeout()
         cancelSleepTimer()
         loudnessNormalizer.reset()
-        lastRecentRecordedUuid = null
         waitingForNetwork = false
         resumeOnReconnect = false
         player?.stop()
@@ -793,13 +790,6 @@ class RadioService : MediaSessionService() {
                     } catch (e: Exception) {
                     }
                     PlayerState.update { it.copy(isPlaying = p.isPlaying, isBuffering = false) }
-                    // 最近播放：台真正出声才记（换源失败/自动跳台不污染），同台只记一次
-                    currentStation?.let { st ->
-                        if (st.uuid != lastRecentRecordedUuid) {
-                            lastRecentRecordedUuid = st.uuid
-                            StationRepository(applicationContext).recordRecent(st.uuid)
-                        }
-                    }
                     Log.i(TAG, "READY source ${candidateIndex + 1}/${candidates.size} in ${System.currentTimeMillis() - startTimeMs}ms")
                 }
                 Player.STATE_BUFFERING -> {

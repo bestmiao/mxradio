@@ -56,41 +56,6 @@
             android:paddingStart="8dp"
             android:paddingEnd="8dp" />
 
-        <!-- 最近播放（1.0.15，1.0.16 改小）：横向一排小药丸，点一下直接播；没有记录时整行隐藏 -->
-        <LinearLayout
-            android:id="@+id/recent_row"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingStart="18dp"
-            android:paddingTop="6dp"
-            android:paddingEnd="8dp"
-            android:visibility="gone">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="最近播放"
-                android:textColor="@color/cat_blue"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-
-            <HorizontalScrollView
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:layout_weight="1"
-                android:scrollbars="none">
-
-                <LinearLayout
-                    android:id="@+id/recent_chips"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal" />
-            </HorizontalScrollView>
-        </LinearLayout>
-
         <!-- 电台列表 -->
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/station_list"
