@@ -68,7 +68,7 @@ class RadioTileService : TileService() {
         val tile = qsTile ?: return
         val state = PlayerState.state.value
         val playing = forcePlaying ?: state.isPlaying
-        tile.label = "MXRadio"
+        tile.label = "My Radio"
         tile.icon = Icon.createWithResource(this, R.drawable.ic_radio_tile)
         tile.state = if (playing) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {

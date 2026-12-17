@@ -298,9 +298,9 @@ class RadioService : MediaSessionService() {
         super.onStartCommand(intent, flags, startId)
         // 先占前台：冷启动时，Media3 的媒体通知来得太慢会超 5 秒被系统杀掉
         val fgTitle = if (intent?.action == ACTION_PLAY_STATION) {
-            intent.getStringExtra(EXTRA_NAME)?.takeIf { it.isNotEmpty() } ?: "MXRadio"
+            intent.getStringExtra(EXTRA_NAME)?.takeIf { it.isNotEmpty() } ?: "My Radio"
         } else {
-            "MXRadio"
+            "My Radio"
         }
         promoteToForegroundNow(fgTitle)
         when (intent?.action) {
@@ -434,10 +434,10 @@ class RadioService : MediaSessionService() {
                     NotificationChannel(CHANNEL_ID, "播放状态", NotificationManager.IMPORTANCE_DEFAULT)
                 )
             }
-            // 通知上写清正在播哪个台：传入的台名优先，其次用当前台，最后才用 MXRadio
-            val name = title.takeIf { it.isNotEmpty() && it != "MXRadio" }
+            // 通知上写清正在播哪个台：传入的台名优先，其次用当前台，最后才用 My Radio
+            val name = title.takeIf { it.isNotEmpty() && it != "My Radio" }
                 ?: currentStation?.name?.takeIf { it.isNotEmpty() }
-                ?: "MXRadio"
+                ?: "My Radio"
             val intent = Intent(this, MainActivity::class.java)
             val pi = PendingIntent.getActivity(
                 this, 0, intent,
@@ -472,7 +472,7 @@ class RadioService : MediaSessionService() {
             )
             val n = NotificationCompat.Builder(this, CHANNEL_ID)
                 .setSmallIcon(R.mipmap.ic_launcher)
-                .setContentTitle("MXRadio")
+                .setContentTitle("My Radio")
                 .setContentText("全部电台都播不了，播放已结束")
                 .setContentIntent(pi)
                 .setAutoCancel(true)
@@ -597,7 +597,7 @@ class RadioService : MediaSessionService() {
     private fun buildMetadata(station: Station, artworkBytes: ByteArray?): MediaMetadata {
         val builder = MediaMetadata.Builder()
             .setTitle(station.name)
-            .setArtist("${station.category} · MXRadio")
+            .setArtist("${station.category} · My Radio")
         if (artworkBytes != null) {
             builder.setArtworkData(artworkBytes, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
         }

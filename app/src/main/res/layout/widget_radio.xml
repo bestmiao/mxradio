@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- MXRadio 桌面插件 2x2 小方块：大 LOGO 居中，台名/状态居中在下，分隔线，上一台/播放/下一台。点 LOGO/台名打开 APP。 -->
+<!-- My Radio 桌面插件 2x2 小方块：大 LOGO 居中，台名/状态居中在下，分隔线，上一台/播放/下一台。点 LOGO/台名打开 APP。 -->
 <LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
@@ -32,7 +32,7 @@
             android:layout_height="wrap_content"
             android:ellipsize="end"
             android:maxLines="1"
-            android:text="MXRadio"
+            android:text="My Radio"
             android:textColor="#1A1A1A"
             android:textSize="15sp"
             android:textStyle="bold" />

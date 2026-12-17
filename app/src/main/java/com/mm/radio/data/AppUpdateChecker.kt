@@ -19,14 +19,14 @@ import java.net.URL
 
 /**
  * 应用内自动更新（2026-12-07 用户要求）：
- * 启动时最多每天检查一次 GitHub bestmiao/mxradio 的最新 Release；
+ * 启动时最多每天检查一次 GitHub bestmiao/my-radio 的最新 Release；
  * 有新版就弹更新对话框，点“更新”下载 APK 并调用系统安装。
  * 任何网络/API 失败都静默，不弹窗，下次启动再试。
  * 注意：首个带自动更新的 Release 就是 1.0.5 本身，无法对真实 Release 做端到端验证。
  */
 object AppUpdateChecker {
     private const val TAG = "AppUpdateChecker"
-    private const val API_URL = "https://api.github.com/repos/bestmiao/mxradio/releases/latest"
+    private const val API_URL = "https://api.github.com/repos/bestmiao/my-radio/releases/latest"
     private const val PREFS = "radio_prefs"
     private const val KEY_LAST_CHECK = "update_last_check_ms"
     private const val KEY_DISMISSED = "update_dismissed_version"
@@ -64,7 +64,7 @@ object AppUpdateChecker {
         return try {
             conn = (URL(API_URL).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
-                setRequestProperty("User-Agent", "MXRadio")
+                setRequestProperty("User-Agent", "My Radio")
                 setRequestProperty("Accept", "application/vnd.github+json")
                 connectTimeout = CONNECT_TIMEOUT
                 readTimeout = READ_TIMEOUT
@@ -137,7 +137,7 @@ object AppUpdateChecker {
     ) {
         MaterialAlertDialogBuilder(activity)
             .setTitle("发现新版本")
-            .setMessage("MXRadio ${release.tag} 已发布，当前版本 $current，是否现在更新？")
+            .setMessage("My Radio ${release.tag} 已发布，当前版本 $current，是否现在更新？")
             .setPositiveButton("更新") { _, _ -> downloadAndInstall(activity, release) }
             .setNegativeButton("以后说") { _, _ ->
                 // 记住这个版本不再提示；有更新的版本再弹
@@ -152,12 +152,12 @@ object AppUpdateChecker {
         Thread {
             try {
                 val dir = File(activity.cacheDir, "updates").apply { mkdirs() }
-                val file = File(dir, "mxradio-${release.tag}.apk")
+                val file = File(dir, "my-radio-${release.tag}.apk")
                 var conn: HttpURLConnection? = null
                 try {
                     conn = (URL(release.apkUrl).openConnection() as HttpURLConnection).apply {
                         requestMethod = "GET"
-                        setRequestProperty("User-Agent", "MXRadio")
+                        setRequestProperty("User-Agent", "My Radio")
                         connectTimeout = CONNECT_TIMEOUT
                         readTimeout = 60_000
                         instanceFollowRedirects = true

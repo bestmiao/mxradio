@@ -14,5 +14,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "MXRadio"
+rootProject.name = "My Radio"
 include(":app")

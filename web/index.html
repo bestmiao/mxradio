@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>MXRadio</title>
+<title>My Radio</title>
 <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js"></script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
@@ -55,7 +55,7 @@ input[type=range]{width:80px;accent-color:var(--red)}
 </head>
 <body>
 <header>
-  <div class="brand"><div class="title">MXRadio</div><div class="ver">1.0.10</div></div>
+  <div class="brand"><div class="title">My Radio</div><div class="ver">1.0.10</div></div>
 </header>
 <div class="chips" id="chips"></div>
 <div class="list" id="list"></div>
@@ -143,7 +143,7 @@ const CATS=["喜欢","中文","日韩","欧美","其他"]; // 2026-12-07 1.0.10�
 // 设备本地时间）就在后台拉 Radio Browser 合并。失败静默，下次打开再试；刷新成功才记时间。
 // 过滤、合并、去重的规则和 App 的 StationRepository / RadioBrowserApi 一致。
 const RB_BASE="https://de1.api.radio-browser.info";
-const LS_STATIONS="mxradio-web-stations", LS_UPDATED="mxradio-web-updated";
+const LS_STATIONS="my-radio-web-stations", LS_UPDATED="my-radio-web-updated";
 const BLOCKED_UUIDS=new Set(["835070cd-bf45-4e48-88a4-e9f9a0d7dd9e","0e495b97-0a3d-49cf-9476-8814450b4cd0"]);
 const BLOCKED_NAMES=new Set(["cnr-1 中国之声","rthk 香港电台第一台","rthk radio 1"]);
 const NEWS_TAGS=new Set(["news","information","business","traffic","politics","political","weather","full service","economic news","world news","news talk"]);
@@ -281,7 +281,7 @@ function isRefreshDue(){
   const last=+localStorage.getItem(LS_UPDATED)||0;
   return last<lastBoundary(Date.now());
 }
-const LS_DEAD_ONCE="mxradio-web-dead-once";
+const LS_DEAD_ONCE="my-radio-web-dead-once";
 function deadSeedIds(){
   let prev=new Set();
   try{prev=new Set(JSON.parse(localStorage.getItem(LS_DEAD_ONCE)||"[]"))}catch(e){}
@@ -298,7 +298,7 @@ async function refreshStations(){
     if(!api.length)return;
     const dead=deadSeedIds();
     const seeds=dead.size?SEED_STATIONS.filter(s=>!dead.has(s.id)):SEED_STATIONS;
-    if(dead.size){for(const id of dead)favs.delete(id);try{localStorage.setItem("mxradio-web-favs",JSON.stringify([...favs]))}catch(e){}}
+    if(dead.size){for(const id of dead)favs.delete(id);try{localStorage.setItem("my-radio-web-favs",JSON.stringify([...favs]))}catch(e){}}
     const merged=mergeStations(seeds,api);
     STATIONS=merged;
     try{
@@ -321,7 +321,7 @@ function loadCachedStations(){
 }
 let STATIONS=loadCachedStations();
 let curCat="喜欢", curId=null, curUrlIdx=0, hls=null, isPlaying=false;
-let favs=new Set(JSON.parse(localStorage.getItem("mxradio-web-favs")||"[]"));
+let favs=new Set(JSON.parse(localStorage.getItem("my-radio-web-favs")||"[]"));
 const audio=document.getElementById("audio"), listEl=document.getElementById("list"), chipsEl=document.getElementById("chips");
 const toastEl=document.getElementById("toast");
 let toastT=null;
@@ -335,7 +335,7 @@ function renderList(){const arr=filtered();if(!arr.length){listEl.innerHTML=`<di
 listEl.innerHTML=arr.map(s=>{const playing=s.id===curId&&isPlaying;const fav=favs.has(s.id);return `<div class="row ${playing?"playing":""}" data-id="${s.id}">${tileHTML(s,"tile")}<div class="meta"><div class="name">${s.name}</div><div class="sub2">${subtitle(s)}</div></div>${playing?'<div class="eq"><i></i><i></i><i></i></div>':""}<button class="heart ${fav?"fav":""}" data-fav="${s.id}">${fav?"♥":"♡"}</button></div>`}).join("");
 listEl.querySelectorAll(".row").forEach(r=>r.onclick=e=>{if(e.target.closest(".heart"))return;playById(r.dataset.id)});
 listEl.querySelectorAll(".heart").forEach(b=>b.onclick=e=>{e.stopPropagation();toggleFav(b.dataset.fav)})}
-function toggleFav(id){if(favs.has(id))favs.delete(id);else favs.add(id);localStorage.setItem("mxradio-web-favs",JSON.stringify([...favs]));renderList();updatePlayerTile()}
+function toggleFav(id){if(favs.has(id))favs.delete(id);else favs.add(id);localStorage.setItem("my-radio-web-favs",JSON.stringify([...favs]));renderList();updatePlayerTile()}
 function updatePlayerTile(){const s=STATIONS.find(x=>x.id===curId);const t=document.getElementById("pTile");if(!s){t.textContent="♪";t.style.background="linear-gradient(135deg,#ff831b,#d80019)";return}if(s.favicon){t.innerHTML=`<img src="${s.favicon}" onerror="this.parentElement.textContent='${s.name[0]}';this.remove()">`;t.style.background=colorFor(s.name)}else{t.textContent=s.name[0];t.style.background=colorFor(s.name)}}
 function destroyHls(){if(hls){try{hls.destroy()}catch(e){}hls=null}}
 function tryUrl(s,idx){const url=s.urls[idx];curUrlIdx=idx;destroyHls();document.getElementById("pStatus").textContent=idx>0?`正在换源 ${idx+1}/${s.urls.length}…`:"正在连接…";
