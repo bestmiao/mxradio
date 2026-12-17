@@ -300,7 +300,10 @@ function deadSeedIds(){
   try{localStorage.setItem(LS_DEAD_ONCE,JSON.stringify([...allDead]))}catch(e){}
   return new Set([...allDead].filter(id=>prev.has(id)));
 }
+let refreshing=false;
 async function refreshStations(){
+  if(refreshing)return;
+  refreshing=true;
   try{
     const api=await fetchAllStations();
     if(!api.length)return;
@@ -314,7 +317,7 @@ async function refreshStations(){
       localStorage.setItem(LS_UPDATED,String(Date.now()));
     }catch(e){}
     renderChips();renderList();
-  }catch(e){}
+  }catch(e){}finally{refreshing=false}
 }
 function loadCachedStations(){
   const seeds=SEED_STATIONS.filter(s=>!isExcluded(s));
@@ -363,7 +366,12 @@ document.getElementById("vol").oninput=e=>{audio.volume=e.target.value/100};
 audio.volume=0.8;
 document.getElementById("pMeta").onclick=()=>{if(curId){const el=document.querySelector(`.row[data-id="${curId}"]`);if(el)el.scrollIntoView({behavior:"smooth",block:"center"})}};
 renderChips();renderList();
-if(isRefreshDue())refreshStations();
+// 台单每 6 小时整点（00:00/06:00/12:00/18:00）更新：打开时查，页面一直开着跨整点、
+// 或切回来时也要查，不能只靠刷新页面
+function refreshIfDue(){if(isRefreshDue())refreshStations()}
+refreshIfDue();
+setInterval(refreshIfDue,60000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshIfDue()});
 </script>
 </body>
 </html>

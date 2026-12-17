@@ -6,6 +6,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
 import android.view.Gravity
@@ -41,6 +43,15 @@ class MainActivity : AppCompatActivity() {
     private lateinit var repository: StationRepository
     private lateinit var adapter: StationAdapter
     private var mediaController: MediaController? = null
+
+    // 台单每 6 小时整点更新：前台一直开着跨过整点也要刷，定时到下一个整点复查
+    private val refreshHandler = Handler(Looper.getMainLooper())
+    private val refreshCheck = object : Runnable {
+        override fun run() {
+            repository.refreshIfDue { runOnUiThread { applyFilter() } }
+            refreshHandler.postDelayed(this, repository.millisUntilNextBoundary())
+        }
+    }
 
     private var currentCategory = Station.CAT_FAVORITE
 
@@ -167,6 +178,15 @@ class MainActivity : AppCompatActivity() {
     override fun onStart() {
         super.onStart()
         applyFilter() // 从喜欢回来刷新
+        // 后台放过 6 小时整点再回来，Activity 没重建、load() 不走，这里补查台单更新
+        repository.refreshIfDue { runOnUiThread { applyFilter() } }
+        refreshHandler.removeCallbacks(refreshCheck)
+        refreshHandler.postDelayed(refreshCheck, repository.millisUntilNextBoundary())
+    }
+
+    override fun onStop() {
+        refreshHandler.removeCallbacks(refreshCheck)
+        super.onStop()
     }
 
     private fun connectMediaController() {

@@ -10,8 +10,9 @@ import java.io.File
 
 /**
  * 台单仓库：内置台 + 本地缓存的 API 台单合并；收藏夹用 SharedPreferences 存 uuid。
- * 自动更新：启动时若上次成功更新在最近一个 6 小时整点（00:00 / 06:00 / 12:00 / 18:00）
- * 之前，在后台拉 Radio Browser，合并后写缓存；失败静默，下次启动再试。
+ * 自动更新：每 6 小时一次，整点 00:00 / 06:00 / 12:00 / 18:00。启动、回前台、
+ * 前台跨整点时都查：上次成功更新在最近一个整点之前，就在后台拉 Radio Browser，
+ * 合并后写缓存；失败静默，下次查到再试。
  */
 class StationRepository(private val context: Context) {
 
@@ -43,9 +44,31 @@ class StationRepository(private val context: Context) {
     fun load(onStationsChanged: () -> Unit) {
         loadCache()
         onStationsChanged()
+        refreshIfDue(onStationsChanged)
+    }
+
+    /**
+     * 到 6 小时整点（00:00 / 06:00 / 12:00 / 18:00）就后台刷新台单。
+     * 启动时查一次还不够：App 在后台放过整点再回来，Activity 不重建、
+     * load() 不再走，所以回前台（onStart）和前台跨整点时都要再查这里。
+     */
+    fun refreshIfDue(onStationsChanged: () -> Unit) {
         if (isRefreshDue()) {
             refreshInBackground(onStationsChanged)
         }
+    }
+
+    /** 距下一个 6 小时整点还有多少毫秒（前台定时复查用，至少 1 秒）。 */
+    fun millisUntilNextBoundary(nowMs: Long = System.currentTimeMillis()): Long {
+        val windowHours = (REFRESH_INTERVAL_MS / 3_600_000L).toInt()
+        val next = java.util.Calendar.getInstance().apply {
+            timeInMillis = nowMs
+            set(java.util.Calendar.HOUR_OF_DAY, (get(java.util.Calendar.HOUR_OF_DAY) / windowHours + 1) * windowHours)
+            set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 5)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        return (next - nowMs).coerceAtLeast(1_000L)
     }
 
     /**
@@ -65,7 +88,15 @@ class StationRepository(private val context: Context) {
         return lastUpdated < boundary
     }
 
+    @Volatile
+    private var refreshing = false
+
     fun refreshInBackground(onStationsChanged: () -> Unit) {
+        // 回前台复查可能和启动刷新撞上，只跑一个，免得重复拉接口
+        synchronized(this) {
+            if (refreshing) return
+            refreshing = true
+        }
         Thread {
             try {
                 val apiStations = RadioBrowserApi.fetchAllStations()
@@ -101,6 +132,8 @@ class StationRepository(private val context: Context) {
                 Log.i(TAG, "Refreshed stations: ${merged.size} total (${apiStations.size} from API)")
             } catch (e: Exception) {
                 Log.w(TAG, "Refresh failed: ${e.message}")
+            } finally {
+                refreshing = false
             }
         }.start()
     }
