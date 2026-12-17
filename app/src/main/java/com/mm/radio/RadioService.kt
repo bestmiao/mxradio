@@ -18,6 +18,8 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.ForwardingPlayer
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
@@ -31,6 +33,7 @@ import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.TeeAudioProcessor
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionResult
@@ -46,6 +49,7 @@ import com.mm.radio.widget.RadioWidgetProvider
 import java.io.ByteArrayOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
+import java.util.IdentityHashMap
 import java.util.Locale
 
 /**
@@ -115,7 +119,7 @@ class RadioService : MediaSessionService() {
         private const val READY_TIMEOUT_MS = 8_000L // 8 秒没 READY 就当播不了，换源（用户定：5 秒太紧、15 秒太久，8 秒正好）
         private const val ICY_REVERT_COOLDOWN_MS = 120_000L // 同一 ICY 垃圾标题 120 秒内只处理一次
         private const val CHANNEL_ID = "mxradio_playback" // 播放已结束通知的渠道
-        private const val NOTIFY_ID_ENDED = 1001
+        private const val NOTIFY_ID_ENDED = 1003
         private const val NOTIFY_ID_FOREGROUND = 1002 // 立刻进前台的占位通知
 
         /** "自动更新于今天" 这种文案用：传上次更新时间戳，返回今天/昨天/x天前。 */
@@ -134,6 +138,7 @@ class RadioService : MediaSessionService() {
             SimpleDateFormat("M月d日", Locale.CHINA).format(Date())
     }
 
+    @OptIn(UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
         val audioAttributes = AudioAttributes.Builder()
@@ -171,9 +176,26 @@ class RadioService : MediaSessionService() {
             .build().apply {
                 addListener(playerListener)
             }
-        mediaSession = MediaSession.Builder(this, player!!)
+        // 下拉大播放器（1.0.20，哥哥截图那种系统媒体卡片）：
+        // 1) 服务在 Manifest 里 exported=true，系统 SystemUI 才能绑定会话出大卡片；
+        // 2) 会话播放器包一层 ForwardingPlayer，把上一台/下一台命令补上
+        //    （直播单条目本身没有 next/previous，不补的话卡片只有暂停一个按钮）；
+        // 3) 媒体通知与占位前台通知同 ID、同渠道，Media3 接手时无缝替换不闪断；
+        // 4) 点卡片回主界面（sessionActivity）。台标大图走元数据 artworkData（已有）。
+        val sessionIntent = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        mediaSession = MediaSession.Builder(this, StationForwardingPlayer(player!!))
             .setCallback(sessionCallback)
+            .setSessionActivity(sessionIntent)
             .build()
+        val notificationProvider = DefaultMediaNotificationProvider.Builder(this)
+            .setChannelId(CHANNEL_ID)
+            .setNotificationId(NOTIFY_ID_FOREGROUND)
+            .build()
+        notificationProvider.setSmallIcon(R.mipmap.ic_launcher)
+        setMediaNotificationProvider(notificationProvider)
         registerNetworkCallback()
         Log.i(TAG, "Service created")
     }
@@ -761,6 +783,27 @@ class RadioService : MediaSessionService() {
      * 用户自己按暂停的“不再续播”由 onIsPlayingChanged 里记（见下）。
      */
     private val sessionCallback = object : MediaSession.Callback {
+        @OptIn(UnstableApi::class)
+        override fun onConnect(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+        ): MediaSession.ConnectionResult {
+            val result = super.onConnect(session, controller)
+            // 系统下拉卡片/锁屏按这里给的命令排按钮：补上一台/下一台，去掉直播用不上的快退/快进。
+            val playerCommands = result.availablePlayerCommands.buildUpon()
+                .add(Player.COMMAND_SEEK_TO_PREVIOUS)
+                .add(Player.COMMAND_SEEK_TO_NEXT)
+                .add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+                .add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+                .remove(Player.COMMAND_SEEK_BACK)
+                .remove(Player.COMMAND_SEEK_FORWARD)
+                .build()
+            return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                .setAvailableSessionCommands(result.availableSessionCommands)
+                .setAvailablePlayerCommands(playerCommands)
+                .build()
+        }
+
         override fun onPlayerCommandRequest(
             session: MediaSession,
             controller: MediaSession.ControllerInfo,
@@ -783,12 +826,8 @@ class RadioService : MediaSessionService() {
             when (state) {
                 Player.STATE_READY -> {
                     cancelReadyTimeout()
-                    // 占位前台通知撤掉，Media3 的媒体通知已接手
-                    try {
-                        (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
-                            .cancel(NOTIFY_ID_FOREGROUND)
-                    } catch (e: Exception) {
-                    }
+                    // 占位通知与媒体通知同 ID：Media3 已原地替换成大播放器卡片，不能再 cancel，
+                    // 否则会把系统媒体卡片一起撤掉（1.0.20 修）。
                     PlayerState.update { it.copy(isPlaying = p.isPlaying, isBuffering = false) }
                     Log.i(TAG, "READY source ${candidateIndex + 1}/${candidates.size} in ${System.currentTimeMillis() - startTimeMs}ms")
                 }
@@ -864,6 +903,55 @@ class RadioService : MediaSessionService() {
             // 自动换下一个源
             trySource(candidateIndex + 1)
         }
+    }
+
+    /**
+     * 会话层播放器包装：直播流是单条目，ExoPlayer 不报 next/previous 命令，
+     * 系统下拉大卡片就只有播放/暂停。这里把上一台/下一台映射到台单切台，
+     * 并同步修正监听器收到的可用命令（不修正的话会话侧命令会被旧回调覆盖）。
+     */
+    private inner class StationForwardingPlayer(player: Player) : ForwardingPlayer(player) {
+        private val listenerMap = IdentityHashMap<Player.Listener, Player.Listener>()
+
+        private fun patched(commands: Player.Commands): Player.Commands =
+            commands.buildUpon()
+                .add(Player.COMMAND_SEEK_TO_PREVIOUS)
+                .add(Player.COMMAND_SEEK_TO_NEXT)
+                .add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+                .add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+                .remove(Player.COMMAND_SEEK_BACK)
+                .remove(Player.COMMAND_SEEK_FORWARD)
+                .build()
+
+        override fun getAvailableCommands(): Player.Commands = patched(super.getAvailableCommands())
+
+        override fun isCommandAvailable(command: Int): Boolean = when (command) {
+            Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_SEEK_TO_NEXT,
+            Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM -> true
+            Player.COMMAND_SEEK_BACK, Player.COMMAND_SEEK_FORWARD -> false
+            else -> super.isCommandAvailable(command)
+        }
+
+        override fun addListener(listener: Player.Listener) {
+            val wrapped = object : Player.Listener by listener {
+                override fun onAvailableCommandsChanged(availableCommands: Player.Commands) {
+                    listener.onAvailableCommandsChanged(patched(availableCommands))
+                }
+            }
+            listenerMap[listener] = wrapped
+            super.addListener(wrapped)
+        }
+
+        override fun removeListener(listener: Player.Listener) {
+            super.removeListener(listenerMap.remove(listener) ?: listener)
+        }
+
+        override fun hasNextMediaItem(): Boolean = true
+        override fun hasPreviousMediaItem(): Boolean = true
+        override fun seekToNext() = playAdjacent(1)
+        override fun seekToNextMediaItem() = playAdjacent(1)
+        override fun seekToPrevious() = playAdjacent(-1)
+        override fun seekToPreviousMediaItem() = playAdjacent(-1)
     }
 
     override fun onDestroy() {
