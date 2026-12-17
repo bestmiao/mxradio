@@ -20,7 +20,7 @@ class StationRepository(private val context: Context) {
     private val cacheFile = File(context.filesDir, "stations_cache.json")
 
     @Volatile
-    var stations: List<Station> = SeedStations.all.filterNot { isExcluded(it) }
+    var stations: List<Station> = dedupeStations(SeedStations.all) // 内置台也去重（1.0.14）
         private set
 
     @Volatile
@@ -123,105 +123,139 @@ class StationRepository(private val context: Context) {
     }
 
     /**
-     * 合并：API 台优先补充新台；同名台把 API 地址并进候选列表（自动换源用）；
-     * 内置台的分类/信息保留。
-     * 排除名单里的台（地域限制下架 / 非音乐）永远不进列表，刷新也加不回来。
-     * 2026-12-07 1.0.9：同名之外再按流地址去重——内置台中文名和 API 英文名不同时
-     * （如内置“香港电台第二台”与 API “RTHK Radio 2”，流地址同为 stm2.rthk.hk/radio2），
-     * 只按名字认会把同一个台列两遍；地址命中即合并进内置台（保留内置 uuid/台名/分类）。
-     * 2026-12-07 1.0.10：名字比对改用归一化台名（去空格 + 去“高清/HD”后缀）——
-     * API 拉回的“891线上音乐台 高清”与内置“891 线上音乐台”只差空格和后缀，
-     * 旧的精确比对认不出来，就当新台又加一条，喜欢里出现重复。
+     * 合并 + 自动去重（刷新电台时处理，2026-12-17 1.0.14 加强）：
+     * 同一个台只留一条，判定认四样——uuid、归一化台名（含繁简/画质后缀/别名表）、
+     * 归一化流地址、以及合并过程中登记的别名（API 拉回的异名/异址都登记到保留条目上，
+     * 后面再来同别名的条目也能认出来，不再攒出第三条）。
+     * 名字命中 A、地址命中 B 时 A/B 是同一个台，传递合并成一条（优先保留内置台）。
+     * 被合并掉的条目若在收藏里，收藏自动迁到保留条目，不丢喜欢、也不留重复。
+     * 内置台之间、API 台之间、内置与 API 之间都走同一套判定；排除名单永远不进列表。
      */
-    private fun merge(seed: List<Station>, api: List<Station>): List<Station> {
-        val byUuid = LinkedHashMap<String, Station>()
-        val byName = HashMap<String, Station>()
-        val byUrl = HashMap<String, Station>()
-        fun index(s: Station) {
-            byUuid[s.uuid] = s
-            byName[normalizeNameKey(s.name)] = s
-            for (u in s.urls) byUrl.putIfAbsent(normalizeUrl(u), s)
+    private fun merge(seed: List<Station>, api: List<Station>): List<Station> =
+        dedupeMerge(seed, api.map { it.copy(category = Station.normalizeCategory(it.category)) })
+
+    /** 列表内去重（读缓存 / 内置台用）：与刷新合并同一套判定，旧缓存里的重复读进来就清掉。 */
+    private fun dedupeStations(list: List<Station>): List<Station> = dedupeMerge(list, emptyList())
+
+    private fun dedupeMerge(first: List<Station>, second: List<Station>): List<Station> {
+        val kept = LinkedHashMap<String, Station>()
+        val byName = HashMap<String, String>() // 归一化台名/别名 -> 保留条目 uuid
+        val byUrl = HashMap<String, String>()  // 归一化流地址 -> 保留条目 uuid
+        val remap = HashMap<String, String>()  // 被合并掉的 uuid -> 保留条目 uuid（收藏迁移用）
+
+        fun registerAliases(uuid: String, name: String, urls: List<String>) {
+            byName[normalizeNameKey(name)] = uuid
+            for (u in urls) byUrl[normalizeUrl(u)] = uuid
         }
-        for (s in seed) {
-            if (isExcluded(s)) continue
-            index(s)
-        }
-        for (a in api) {
-            if (isExcluded(a)) continue
-            val station = a.copy(category = Station.normalizeCategory(a.category))
-            val sameName = byName[normalizeNameKey(station.name)]
-            // 地址匹配：byUrl 里存的是旧对象，用 byUuid 解析到最新合并结果，避免丢地址
-            val sameUrl = station.urls.firstNotNullOfOrNull { byUrl[normalizeUrl(it)] }
-                ?.let { byUuid[it.uuid] }
-            val target = sameName ?: sameUrl
-            if (target != null) {
-                // 同名或同地址：把新地址并进候选列表（去重，最多 4 个）
-                val urls = (target.urls + station.urls).distinct().take(4)
-                index(target.copy(urls = urls))
-            } else if (!byUuid.containsKey(station.uuid)) {
-                index(station)
+
+        for (incoming in first + second) {
+            if (isExcluded(incoming)) continue
+            if (incoming.urls.isEmpty()) continue
+            val candidates = LinkedHashSet<String>()
+            byName[normalizeNameKey(incoming.name)]?.let { candidates.add(it) }
+            for (u in incoming.urls) byUrl[normalizeUrl(u)]?.let { candidates.add(it) }
+            if (kept.containsKey(incoming.uuid)) candidates.add(incoming.uuid)
+            if (candidates.isEmpty()) {
+                kept[incoming.uuid] = incoming
+                registerAliases(incoming.uuid, incoming.name, incoming.urls)
+                continue
             }
+            // 保留条目：优先内置台，其次先到的
+            val targetUuid = candidates.firstOrNull { it.startsWith("seed-") } ?: candidates.first()
+            var target = kept.getValue(targetUuid)
+            val allUrls = ArrayList(target.urls)
+            for (otherUuid in candidates) {
+                if (otherUuid == targetUuid) continue
+                val other = kept.remove(otherUuid) ?: continue
+                allUrls.addAll(other.urls)
+                if (target.favicon.isEmpty() && other.favicon.isNotEmpty()) {
+                    target = target.copy(favicon = other.favicon)
+                }
+                if (target.bitrate == 0 && other.bitrate > 0) {
+                    target = target.copy(bitrate = other.bitrate)
+                }
+                registerAliases(targetUuid, other.name, other.urls)
+                remap[otherUuid] = targetUuid
+            }
+            allUrls.addAll(incoming.urls)
+            if (target.favicon.isEmpty() && incoming.favicon.isNotEmpty()) {
+                target = target.copy(favicon = incoming.favicon)
+            }
+            if (target.bitrate == 0 && incoming.bitrate > 0) {
+                target = target.copy(bitrate = incoming.bitrate)
+            }
+            // 候选地址按归一化地址去重（http/https 同一条流只留先到的），最多 4 个
+            target = target.copy(urls = allUrls.distinctBy { normalizeUrl(it) }.take(4))
+            kept[targetUuid] = target
+            registerAliases(targetUuid, target.name, target.urls)
+            registerAliases(targetUuid, incoming.name, incoming.urls) // 异名/异址登记为别名
+            if (incoming.uuid != targetUuid) remap[incoming.uuid] = targetUuid
         }
-        return byUuid.values.toList()
+        if (remap.isNotEmpty()) remapFavorites(remap)
+        return kept.values.toList()
+    }
+
+    /** 被合并掉的条目若被收藏，收藏迁到保留条目（跟随传递链），喜欢里不丢台、不重复。 */
+    private fun remapFavorites(remap: Map<String, String>) {
+        fun resolve(uuid: String): String {
+            var cur = uuid
+            val seen = HashSet<String>()
+            while (remap.containsKey(cur) && seen.add(cur)) cur = remap.getValue(cur)
+            return cur
+        }
+        val favs = favorites()
+        val migrated = favs.map { resolve(it) }.toSet()
+        if (migrated != favs) {
+            prefs.edit().putStringSet(KEY_FAVORITES, migrated).apply()
+            Log.i(TAG, "Favorites migrated after dedupe: $remap")
+        }
     }
 
     /**
-     * 台名归一化（去重用）：小写 + 去掉全部空白（含全角空格）+ 去掉“高清/HD”画质后缀。
-     * 2026-12-07 1.0.10：刷新时 API 拉回的“891线上音乐台 高清”与内置“891 线上音乐台”
-     * 只差空格和后缀，旧的精确名字比对认不出来，就当新台又加一条，喜欢里出现重复。
+     * 台名归一化（去重用）：小写 + 繁体转简体（常用字）+ 去标点空白 +
+     * 去画质后缀（高清/HD/HQ/码率）+ 去通用后缀（音乐台/电台/广播/radio）+ 别名表。
+     * 例：“891线上音乐台 高清”与“891 线上音乐台”归一后相同；
+     * “AsiaFM HD音樂臺”与“AsiaFM 亚洲音乐台”靠别名表认成同一个台
+     * （只靠名字规则对不上：一个带“亚洲”、一个是繁体“音樂臺”）。
      */
     private fun normalizeNameKey(name: String): String {
-        return name.lowercase()
-            .replace(Regex("[\\s　]+"), "")
-            .replace("高清", "")
-            .replace("hd", "")
+        var key = name.lowercase().map { TRAD_TO_SIMP[it] ?: it }.joinToString("")
+        key = key.replace(Regex("[^\\p{L}\\p{N}]+"), "")
+        key = key.replace("高清版", "").replace("高清", "").replace("超清", "")
+            .replace(Regex("(hd|hq|sq)(?![a-z])"), "")
+            .replace(Regex("\\d+k(bps)?$"), "")
+        var stripped = true
+        while (stripped) {
+            stripped = false
+            for (suffix in GENERIC_SUFFIXES) {
+                if (key.length > suffix.length && key.endsWith(suffix)) {
+                    key = key.dropLast(suffix.length)
+                    stripped = true
+                }
+            }
+        }
+        return NAME_ALIASES[key] ?: key
     }
 
     /**
-     * 流地址归一化（去重用）：host 小写 + 去掉尾部斜杠和查询串，不含协议——
-     * 同一条流 http/https 只是写法不同，算同一地址（2026-12-07 1.0.10）。
-     * 只去掉查询串不影响区分——同一 host+路径不同查询串的流在现有台单里不存在；
-     * 端口保留（不同端口视为不同地址）。
+     * 流地址归一化（去重用）：host 小写去 www. + 去协议/默认端口/查询串/尾部斜杠/
+     * Shoutcast 的 ";..." 后缀——同一条流 http/https、带不带 www.、带不带默认端口
+     * 都算同一地址。非默认端口保留（不同端口视为不同地址）。
      */
     private fun normalizeUrl(url: String): String {
         val raw = url.trim().lowercase()
         return try {
             val u = java.net.URI(raw)
-            val host = u.host ?: return raw.substringAfter("://").split("?")[0].trimEnd('/')
-            val port = if (u.port != -1) ":${u.port}" else ""
-            val path = (u.path ?: "").trimEnd('/')
+            val host = (u.host ?: return raw.substringAfter("://").split("?")[0].trimEnd('/'))
+                .removePrefix("www.")
+            val isDefaultPort = (u.scheme == "http" && u.port == 80) ||
+                (u.scheme == "https" && u.port == 443)
+            val port = if (u.port != -1 && !isDefaultPort) ":${u.port}" else ""
+            val path = (u.path ?: "").substringBefore(';').trimEnd('/')
             "$host$port$path"
         } catch (e: Exception) {
             raw.substringAfter("://").split("?")[0].trimEnd('/')
         }
-    }
-
-    /**
-     * 列表内去重（读缓存用）：同一台只留第一条，多余条目的地址并进第一条的候选列表。
-     * 2026-12-07 1.0.10：旧缓存里已经有重复条目（刷新合并之前攒下的），读缓存时不清掉，
-     * 喜欢里会一直显示两条，要等下次刷新才合并；读进来时就按名字 + 地址各认一次。
-     */
-    private fun dedupeStations(list: List<Station>): List<Station> {
-        val kept = LinkedHashMap<String, Station>()
-        val byName = HashMap<String, String>()
-        val byUrl = HashMap<String, String>()
-        for (s in list) {
-            val nameKey = normalizeNameKey(s.name)
-            val urlKeys = s.urls.map { normalizeUrl(it) }
-            val existingUuid = byName[nameKey]
-                ?: urlKeys.firstNotNullOfOrNull { byUrl[it] }
-            if (existingUuid != null) {
-                val target = kept[existingUuid]!!
-                val urls = (target.urls + s.urls).distinct().take(4)
-                kept[existingUuid] = target.copy(urls = urls)
-                for (u in urlKeys) byUrl.putIfAbsent(u, existingUuid)
-            } else {
-                kept[s.uuid] = s
-                byName[nameKey] = s.uuid
-                for (u in urlKeys) byUrl.putIfAbsent(u, s.uuid)
-            }
-        }
-        return kept.values.toList()
     }
 
     private fun loadCache() {
@@ -287,5 +321,48 @@ class StationRepository(private val context: Context) {
         /** 台单刷新窗口：6 小时，锚点 00:00 / 06:00 / 12:00 / 18:00（2026-12-07 用户要求，从凌晨 00:00 开始）。
          *  判断不用流逝时长，见 isRefreshDue：上次成功刷新在最近一个整点边界之前才刷。 */
         const val REFRESH_INTERVAL_MS = 6L * 60 * 60 * 1000
+
+        /** 台名通用后缀（归一化时去掉）：只差这类后缀的是同一个台。 */
+        private val GENERIC_SUFFIXES = listOf(
+            "音乐广播", "音乐电台", "音乐台", "广播电台", "电台", "广播", "radio",
+        )
+
+        /**
+         * 已知同台异名别名表（归一化后的台名 -> 统一键）：名字规则认不出的手动登记，
+         * 刷新时自动合并，不再在列表/喜欢里出现两条。
+         */
+        private val NAME_ALIASES = mapOf(
+            // AsiaFM：内置“AsiaFM 亚洲音乐台” vs API“AsiaFM HD音樂臺”
+            "asiafm亚洲" to "asiafm",
+            "asiafm" to "asiafm",
+            // 香港电台第二台 vs API 英文名 RTHK Radio 2（地址相同本就能合并，名字也登记上）
+            "香港电台第二台" to "rthk2",
+            "香港电台第二" to "rthk2",
+            "rthk2" to "rthk2",
+            "rthkradio2" to "rthk2",
+        )
+
+        /** 繁体转简体常用字（台名归一化用，只收电台名里常见的）。 */
+        private val TRAD_TO_SIMP = mapOf(
+            '臺' to '台', '樂' to '乐', '廣' to '广', '電' to '电', '線' to '线',
+            '國' to '国', '亞' to '亚', '歡' to '欢', '調' to '调', '頻' to '频',
+            '聲' to '声', '經' to '经', '灣' to '湾', '龍' to '龙', '鳳' to '凤',
+            '愛' to '爱', '夢' to '梦', '風' to '风', '雲' to '云', '飛' to '飞',
+            '動' to '动', '聽' to '听', '書' to '书', '說' to '说', '講' to '讲',
+            '戲' to '戏', '劇' to '剧', '兒' to '儿', '們' to '们', '這' to '这',
+            '個' to '个', '時' to '时', '間' to '间', '點' to '点', '選' to '选',
+            '優' to '优', '質' to '质', '畫' to '画', '標' to '标', '準' to '准',
+            '際' to '际', '邊' to '边', '遠' to '远', '進' to '进', '還' to '还',
+            '過' to '过', '運' to '运', '車' to '车', '馬' to '马', '鳥' to '鸟',
+            '魚' to '鱼', '門' to '门', '開' to '开', '關' to '关', '問' to '问',
+            '題' to '题', '頭' to '头', '臉' to '脸', '髮' to '发', '發' to '发',
+            '後' to '后', '裏' to '里', '麼' to '么', '嗎' to '吗', '華' to '华',
+            '語' to '语', '韓' to '韩', '島' to '岛', '縣' to '县', '區' to '区',
+            '鄉' to '乡', '鎮' to '镇', '陽' to '阳', '陰' to '阴', '東' to '东',
+            '南' to '南', '西' to '西', '北' to '北', '實' to '实', '現' to '现',
+            '場' to '场', '慶' to '庆', '節' to '节', '禮' to '礼', '藝' to '艺',
+            '術' to '术', '創' to '创', '作' to '作', '為' to '为', '與' to '与',
+            '無' to '无', '萬' to '万', '億' to '亿', '歲' to '岁', '齡' to '龄',
+        )
     }
 }
