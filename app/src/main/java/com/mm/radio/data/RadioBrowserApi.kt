@@ -157,6 +157,7 @@ object RadioBrowserApi {
      *  音乐台不算（如情感摇滚）。刷新归类与读缓存清旧台（StationRepository.isExcluded）共用。 */
     fun isOtherAllowed(name: String): Boolean {
         if (isAllowedNewsStation(name)) return true
+        if (isAllowedEmotionStation(name)) return true
         if (name.contains("摇滚") || name.contains("音乐")) return false
         return name.contains("故事") || name.contains("评书") || name.contains("悬疑") ||
             name.contains("相声") || name.contains("情感")
@@ -169,6 +170,13 @@ object RadioBrowserApi {
         return n.contains("capital958") || n.contains("普通话台") || n.contains("普通話台") ||
             n.contains("putonghua") || n.contains("警察广播") || n.contains("警察廣播") ||
             n.contains("中广新闻") || n.contains("中廣新聞")
+    }
+
+    /** 情感白名单（2026-12-18 哥哥定情感类多加几个）：台名不含「情感」二字的这 3 个国语
+     *  情感/深夜倾诉/生活谈话台放行进其他，其余不加。刷新合并靠台名/流地址去重。 */
+    fun isAllowedEmotionStation(name: String): Boolean {
+        val n = name.lowercase().replace(" ", "").replace("·", "")
+        return n.contains("越夜越动听") || n.contains("都市女性广播") || n == "988fm"
     }
 
     /** 新闻判断：tags 或台名命中新闻关键词即新闻台。台名也要查——
@@ -256,7 +264,7 @@ object RadioBrowserApi {
         val list = ArrayList<Station>()
         list += parseList(get("/json/stations/bytag/crosstalk?order=clickcount&reverse=true&limit=50"))
         list += parseList(get("/json/stations/bytag/storytelling?order=clickcount&reverse=true&limit=100"))
-        for (q in listOf("相声", "评书", "故事", "情感")) {
+        for (q in listOf("相声", "评书", "故事", "情感", "越夜越动听", "都市女性", "988")) {
             val enc = URLEncoder.encode(q, "UTF-8")
             list += parseList(get("/json/stations/byname/$enc?order=clickcount&reverse=true&limit=50"))
         }

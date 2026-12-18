@@ -13,7 +13,8 @@ import com.mm.radio.model.Station
  * 2026-12-07 新增其他分类；2026-12-18 1.0.24 哥哥定：其他只放故事/相声/情感，
  * 文艺/曲艺/欢乐类移出，补情感电台；1.0.25 哥哥定其他再加 4 个国语新闻台
  * （CAPITAL 958 自中文类移入、香港电台普通话台、警察广播电台、中广新闻网；
- * 只国语、不听政治、不要国内的），其他现为 17 个，内置台共 72 个；
+ * 只国语、不听政治、不要国内的），其他现为 20 个，内置台共 75 个；
+ * 1.0.26 哥哥定情感类多加几个：越夜越动听、黑龙江都市女性广播、988 FM（马来西亚国语谈话）；
  * 刷新拉新台时其他也只收故事/相声/情感/这 4 个新闻台，其余新闻台不加。
  * 笑话类在 Radio Browser 上一个能用的中文台都没有，不凑数；新闻台只加上面 4 个白名单。
  * 其他分类的台不带 favicon（不往安装包里再塞 15 张 logo），显示彩色首字 tile。
@@ -599,6 +600,31 @@ object SeedStations {
             favicon = "https://upload-qn.ajmide.com/image/2023/08/04/e4cb2f99d964b31802c13e6e3d9d7284.jpg@350w_1l",
             category = Station.CAT_OTHER,
             urls = listOf("https://rscdn.ajmide.com/r_3131/nglive_3131.m3u8"),
+        ),
+        Station(
+            uuid = "seed-yueye",
+            name = "越夜越动听",
+            favicon = "https://upload-qn.ajmide.com/image/2023/11/22/063e8da3919526cdf256bfc293c8f606.png@350w_1l",
+            category = Station.CAT_OTHER,
+            urls = listOf("https://rscdn.ajmide.com/r_3184/nglive_3184.m3u8"),
+        ),
+        Station(
+            uuid = "seed-hlj-women",
+            name = "黑龙江都市女性广播",
+            favicon = "https://pic.qtfm.cn/2014/0330/20140330112742795.jpg",
+            category = Station.CAT_OTHER,
+            urls = listOf(
+                "https://lhttp.qtfm.cn/live/4968/64k.mp3",
+                "https://ls-hw.qtfm.cn/live/4968.m3u8",
+            ), codec = "MP3",
+        ),
+        Station(
+            uuid = "seed-988fm",
+            name = "988 FM",
+            favicon = "https://www.988.com.my/wp-content/themes/988_web/assets/988-logo.png",
+            category = Station.CAT_OTHER,
+            bitrate = 64,
+            urls = listOf("https://28103.live.streamtheworld.com/988_FMAAC.aac"), codec = "AAC+",
         ),
     )
 }
