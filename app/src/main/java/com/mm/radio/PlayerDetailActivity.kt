@@ -81,7 +81,7 @@ class PlayerDetailActivity : AppCompatActivity() {
         findViewById<View>(R.id.timer_cancel_text).setOnClickListener { cancelTimer() }
 
         playPauseBtn.setOnClickListener {
-            mediaController?.let { if (it.isPlaying) it.pause() else it.play() }
+            mediaController?.let { if (it.playWhenReady) it.pause() else it.play() } // 缓冲时也能暂停（1.0.23）
         }
         findViewById<View>(R.id.detail_prev).setOnClickListener {
             sendServiceAction(RadioService.ACTION_PREV_STATION)

@@ -284,7 +284,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun togglePlayPause() {
         mediaController?.let {
-            if (it.isPlaying) it.pause() else it.play()
+            if (it.playWhenReady) it.pause() else it.play() // 缓冲时也能暂停（1.0.23）
         }
     }
 

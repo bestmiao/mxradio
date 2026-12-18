@@ -124,6 +124,7 @@ object SeedStations {
         Station(
             uuid = "seed-qingdao-fm926",
             name = "青岛 FM9.26",
+            favicon = "https://pic.qtfm.cn/2015/0731/20150731171523884.jpg",
             category = Station.CAT_MANDARIN,
             bitrate = 76,
             urls = listOf("https://lhttp.qtfm.cn/live/20176/64k.mp3"), codec = "MP3",
@@ -182,6 +183,7 @@ object SeedStations {
         Station(
             uuid = "seed-yes933",
             name = "YES 933",
+            favicon = "https://radio-sg.com/wp-content/uploads/2024/01/Yes-93.3-FM-330x330.webp",
             category = Station.CAT_MANDARIN,
             bitrate = 64,
             urls = listOf("https://playerservices.streamtheworld.com/api/livestream-redirect/YES933AAC.aac"), codec = "AAC+",
@@ -189,6 +191,7 @@ object SeedStations {
         Station(
             uuid = "seed-capital958",
             name = "CAPITAL 958",
+            favicon = "https://www16.mediacorp.sg/melisten/radiostation-logos/capital-958.png",
             category = Station.CAT_MANDARIN,
             bitrate = 48,
             urls = listOf("https://playerservices.streamtheworld.com/api/livestream-redirect/CAPITAL958FMAAC.aac"), codec = "AAC+",
@@ -196,6 +199,7 @@ object SeedStations {
         Station(
             uuid = "seed-hao963",
             name = "96.3 好FM",
+            favicon = "https://i.iheart.com/v3/re/assets.streams/6542c38fa019d6dc1648908c",
             category = Station.CAT_MANDARIN,
             bitrate = 64,
             urls = listOf("https://playerservices.streamtheworld.com/api/livestream-redirect/HAO_963AAC.aac"), codec = "AAC+",
@@ -203,6 +207,7 @@ object SeedStations {
         Station(
             uuid = "seed-love972",
             name = "Love 972",
+            favicon = "https://radio-sg.com/wp-content/uploads/2024/01/Love-97.2-FM-330x330.webp",
             category = Station.CAT_MANDARIN,
             bitrate = 48,
             urls = listOf("https://playerservices.streamtheworld.com/api/livestream-redirect/LOVE972FMAAC.aac"), codec = "AAC+",
@@ -217,6 +222,7 @@ object SeedStations {
         Station(
             uuid = "seed-donggan101",
             name = "动感 101",
+            favicon = "http://www.fm101.cn/template/conch/asset/img/ico.png",
             category = Station.CAT_MANDARIN,
             bitrate = 64,
             urls = listOf("https://lhttp.qtfm.cn/live/274/64k.mp3"), codec = "MP3",
@@ -486,6 +492,7 @@ object SeedStations {
         Station(
             uuid = "seed-deyun",
             name = "德云社相声合集",
+            favicon = "https://liveonlineradio.net/wp-content/uploads/2025/08/de-yun-she-xiang-sheng-he-ji.jpg",
             category = Station.CAT_OTHER,
             bitrate = 128,
             urls = listOf("https://stream.zeno.fm/yqawwmweq8mtv"), codec = "MP3",
@@ -493,12 +500,14 @@ object SeedStations {
         Station(
             uuid = "seed-tyxs",
             name = "听云相声台",
+            favicon = "http://pic.qtfm.cn/2015/1009/20151009094853845.jpg!200",
             category = Station.CAT_OTHER,
             urls = listOf("https://m.tyradio.uk/tyxs.mp3"), codec = "MP3",
         ),
         Station(
             uuid = "seed-brtv-arts",
             name = "BRTV北京文艺广播",
+            favicon = "https://pic.qtfm.cn/sso/198/1631520087008_cMpTFBNNx.jpeg",
             category = Station.CAT_OTHER,
             urls = listOf("https://brtv-radiolive.rbc.cn/alive/fm876.m3u8"),
         ),
@@ -518,6 +527,7 @@ object SeedStations {
         Station(
             uuid = "seed-ajmd-gushi",
             name = "故事广播-阿基米德故事会",
+            favicon = "https://pic.qtfm.cn/sso/48/1681194685101_C-GRakvDz.png",
             category = Station.CAT_OTHER,
             urls = listOf("https://lhttp.qtfm.cn/live/20500182/64k.mp3"), codec = "MP3",
         ),
@@ -530,12 +540,14 @@ object SeedStations {
         Station(
             uuid = "seed-jiangsu-gushi",
             name = "江苏故事广播",
+            favicon = "http://pic.qingting.fm/2016/1214/20161214124757.jpeg",
             category = Station.CAT_OTHER,
             urls = listOf("http://lzlive.vojs.cn/rWjyus9/92/live.m3u8?"),
         ),
         Station(
             uuid = "seed-typs",
             name = "听云评书台",
+            favicon = "http://pic.qtfm.cn/2021/0111/upload_a4542a554db7e6d24ee477b93ebb10a7.4017072-1F1D2289-A720-442C-84B2-25A04EB61FBC!200",
             category = Station.CAT_OTHER,
             urls = listOf("https://m.tyradio.uk/typs.mp3"), codec = "MP3",
         ),
@@ -548,18 +560,21 @@ object SeedStations {
         Station(
             uuid = "seed-xuanyi",
             name = "悬疑电台",
+            favicon = "http://pic.qtfm.cn/device/77b53413f0cb42388b7b90ffc8b48acb/1600852100658_5--ln3qaH.jpeg!200",
             category = Station.CAT_OTHER,
             urls = listOf("https://rscdn.ajmide.com/r_3143/nglive_3143.m3u8"),
         ),
         Station(
             uuid = "seed-shanxi-gushi",
             name = "山西故事广播",
+            favicon = "https://pic.qtfm.cn/2016/0425/20160425145725344.png",
             category = Station.CAT_OTHER,
             urls = listOf("https://lhttp-hw.qtfm.cn/live/5022511/64k.mp3"), codec = "MP3",
         ),
         Station(
             uuid = "seed-nanning-gushi",
             name = "南宁故事广播",
+            favicon = "https://www.mlzhongguo.com/uploads/image/08/15669638846523.png",
             category = Station.CAT_OTHER,
             urls = listOf("https://hls.nntv.cn/nnradio/895_24.m3u8"),
         ),
@@ -567,12 +582,14 @@ object SeedStations {
         Station(
             uuid = "seed-shqx",
             name = "上海戏剧曲艺广播",
+            favicon = "http://pic.qingting.fm/sso/48/1641437758835_67As1roa7.jpeg",
             category = Station.CAT_OTHER,
             urls = listOf("https://lhttp.qingting.fm/live/269/64k.mp3"), codec = "MP3",
         ),
         Station(
             uuid = "seed-geli-gushi",
             name = "蛤蜊讲故事",
+            favicon = "https://upload-qn.ajmide.com/image/2025/04/07/179075ed0d91731118a2745994df85a8.jpg@350w_1l",
             category = Station.CAT_OTHER,
             urls = listOf("https://rscdn.ajmide.com/r_2951/nglive_2951.m3u8"),
         ),
