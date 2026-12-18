@@ -88,18 +88,14 @@ object RadioBrowserApi {
             // 靠 tags 的 isNonMusicTags 根本拦不住，所以台名也要查。
             if (isNewsStation(name, tags, url)) return null
             val tagList = tags.split(",").map { it.trim() }.filter { it.isNotEmpty() }
-            // 其他分类（2026-12-07 新增）：相声/评书/故事/曲艺类口播娱乐台。
+            // 其他分类（2026-12-18 哥哥定）：只放故事/相声/情感三类，其余不要加。
             // 注意 tags 里 "storytelling" 本身在 NON_MUSIC_TAGS 里，所以必须先判其他、
             // 再走下面的 isNonMusicTags，否则故事台会被当非音乐台丢掉。
             // 只收中文台（语言中文/粤语，或国家是中国/香港/台湾），外语故事台不收。
             val isChinese = language.contains("chinese") || language.contains("cantonese") ||
                 country == "China" || country == "Hong Kong" || country == "Taiwan"
-            val isOther = isChinese && (
-                tagList.any { it == "crosstalk" || it == "storytelling" } ||
-                    name.contains("相声") || name.contains("评书") || name.contains("曲艺") ||
-                    name.contains("讲故事") || name.contains("悬疑") ||
-                    (name.contains("故事") && tagList.none { it in MUSIC_TAGS })
-                )
+            val isOther = isChinese && isOtherAllowed(name) &&
+                tagList.none { it in MUSIC_TAGS }
             if (isOther) {
                 return Station(
                     uuid = uuid, name = name, category = Station.CAT_OTHER,
@@ -154,6 +150,14 @@ object RadioBrowserApi {
             Log.w(TAG, "parse list failed: ${e.message}")
             emptyList()
         }
+    }
+
+    /** 其他分类只收故事/相声/情感（2026-12-18 哥哥定）：台名命中才算，音乐台不算（如情感摇滚）。
+     *  刷新归类与读缓存清旧台（StationRepository.isExcluded）共用。 */
+    fun isOtherAllowed(name: String): Boolean {
+        if (name.contains("摇滚") || name.contains("音乐")) return false
+        return name.contains("故事") || name.contains("评书") || name.contains("悬疑") ||
+            name.contains("相声") || name.contains("情感")
     }
 
     /** 新闻判断：tags 或台名命中新闻关键词即新闻台。台名也要查——
@@ -235,12 +239,12 @@ object RadioBrowserApi {
         return list.distinctBy { it.uuid }
     }
 
-    /** 拉相声/评书/故事类台（其他分类用）：按标签 + 按台名搜，parseStation 里再归类过滤。 */
+    /** 拉故事/相声/情感类台（其他分类用）：按标签 + 按台名搜，parseStation 里再归类过滤。 */
     fun fetchOtherStations(): List<Station> {
         val list = ArrayList<Station>()
         list += parseList(get("/json/stations/bytag/crosstalk?order=clickcount&reverse=true&limit=50"))
         list += parseList(get("/json/stations/bytag/storytelling?order=clickcount&reverse=true&limit=100"))
-        for (q in listOf("相声", "评书", "故事", "曲艺")) {
+        for (q in listOf("相声", "评书", "故事", "情感")) {
             val enc = URLEncoder.encode(q, "UTF-8")
             list += parseList(get("/json/stations/byname/$enc?order=clickcount&reverse=true&limit=50"))
         }

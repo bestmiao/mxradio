@@ -152,6 +152,8 @@ class StationRepository(private val context: Context) {
         if (BlockedStations.isBlocked(s)) return true
         if (RadioBrowserApi.isNewsStation(s.name, "", s.primaryUrl)) return true
         if (s.urls.any { it.contains("wsSession=") }) return true
+        // 其他分类只留故事/相声/情感（2026-12-18）：旧缓存里的文艺/曲艺等台读进来就清掉
+        if (s.category == Station.CAT_OTHER && !RadioBrowserApi.isOtherAllowed(s.name)) return true
         return false
     }
 

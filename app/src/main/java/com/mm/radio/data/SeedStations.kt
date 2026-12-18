@@ -10,8 +10,9 @@ import com.mm.radio.model.Station
  * 因非音乐下架：CNR-1 中国之声（新闻）、RTHK Radio 1（新闻/谈话/教育）、
  * WKDM 纽约华语广播（综合资讯/生活，非音乐为主）——自动更新也不再加入。
  * 分类（2026-12-06 用户定，2026-12-07 取消纯音乐）：中文（含粤语 + 海外华语）/ 日韩 / 欧美；
- * 2026-12-07 新增其他分类：相声/评书/故事/曲艺类口播娱乐台（15 个，全部 2026-12-07 实测通过），
- * 2026-12-07 1.0.9：CNR-9 文艺之声（小说/戏剧/相声为主，非音乐台）由中文移到其他，其他分类现为 16 个，中文 18 个；
+ * 2026-12-07 新增其他分类；2026-12-18 1.0.24 哥哥定：其他只放故事/相声/情感三类，
+ * 文艺/曲艺/欢乐类（CNR-9 文艺之声、BRTV北京文艺、欢乐调频107.1、上海戏剧曲艺）移出，
+ * 补情感电台，其他现为 13 个，内置台共 69 个；刷新拉新台时其他也只收这三类。
  * 笑话类在 Radio Browser 上一个能用的中文台都没有，不凑数；新闻台永不加入。
  * 其他分类的台不带 favicon（不往安装包里再塞 15 张 logo），显示彩色首字 tile。
  * 地域审计（2026-12-06）：56 个台逐个核查，无一属于已知墙内封禁服务或有地域限制
@@ -39,14 +40,6 @@ object SeedStations {
             category = Station.CAT_MANDARIN,
             bitrate = 192,
             urls = listOf("https://live.fm891.net/192k.aac"), codec = "AAC",
-        ),
-        Station(
-            uuid = "seed-cnr9",
-            name = "CNR-9 文艺之声",
-            favicon = "https://ytmedia.radio.cn/CCYT/202302/09/17/yxIcj6Jaem8nTuSZiQGzESHnX2023020917766.png",
-            category = Station.CAT_OTHER, // 2026-12-07 1.0.9：文艺台（小说/戏剧/相声为主）不是音乐台，移到其他分类
-            bitrate = 192,
-            urls = listOf("http://satellitepull.cnr.cn/live/wxwyzs/playlist.m3u8"),
         ),
         Station(
             uuid = "seed-cnr14",
@@ -487,7 +480,7 @@ object SeedStations {
             urls = listOf("https://dancewave.online/dance.mp3"), codec = "MP3",
         ),
 
-        // ---- 其他分类：相声 / 评书 / 故事 / 曲艺（2026-12-07 新增，15 个，流地址全部实测通过） ----
+        // ---- 其他分类：只放故事 / 相声 / 情感（2026-12-18 哥哥定，其余不要加） ----
         // 相声
         Station(
             uuid = "seed-deyun",
@@ -503,19 +496,6 @@ object SeedStations {
             favicon = "http://pic.qtfm.cn/2015/1009/20151009094853845.jpg!200",
             category = Station.CAT_OTHER,
             urls = listOf("https://m.tyradio.uk/tyxs.mp3"), codec = "MP3",
-        ),
-        Station(
-            uuid = "seed-brtv-arts",
-            name = "BRTV北京文艺广播",
-            favicon = "https://pic.qtfm.cn/sso/198/1631520087008_cMpTFBNNx.jpeg",
-            category = Station.CAT_OTHER,
-            urls = listOf("https://brtv-radiolive.rbc.cn/alive/fm876.m3u8"),
-        ),
-        Station(
-            uuid = "seed-huanle1071",
-            name = "欢乐调频107.1",
-            category = Station.CAT_OTHER,
-            urls = listOf("http://lhttp.qingting.fm/live/15318317/64k.mp3"), codec = "MP3",
         ),
         // 评书 / 故事
         Station(
@@ -578,14 +558,7 @@ object SeedStations {
             category = Station.CAT_OTHER,
             urls = listOf("https://hls.nntv.cn/nnradio/895_24.m3u8"),
         ),
-        // 曲艺 / 儿童故事
-        Station(
-            uuid = "seed-shqx",
-            name = "上海戏剧曲艺广播",
-            favicon = "http://pic.qingting.fm/sso/48/1641437758835_67As1roa7.jpeg",
-            category = Station.CAT_OTHER,
-            urls = listOf("https://lhttp.qingting.fm/live/269/64k.mp3"), codec = "MP3",
-        ),
+        // 故事
         Station(
             uuid = "seed-geli-gushi",
             name = "蛤蜊讲故事",
@@ -594,5 +567,13 @@ object SeedStations {
             urls = listOf("https://rscdn.ajmide.com/r_2951/nglive_2951.m3u8"),
         ),
 
+        // 情感
+        Station(
+            uuid = "seed-qinggan",
+            name = "情感电台",
+            favicon = "https://upload-qn.ajmide.com/image/2023/08/04/e4cb2f99d964b31802c13e6e3d9d7284.jpg@350w_1l",
+            category = Station.CAT_OTHER,
+            urls = listOf("https://rscdn.ajmide.com/r_3131/nglive_3131.m3u8"),
+        ),
     )
 }
