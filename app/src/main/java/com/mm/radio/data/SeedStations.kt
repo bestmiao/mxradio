@@ -10,10 +10,12 @@ import com.mm.radio.model.Station
  * 因非音乐下架：CNR-1 中国之声（新闻）、RTHK Radio 1（新闻/谈话/教育）、
  * WKDM 纽约华语广播（综合资讯/生活，非音乐为主）——自动更新也不再加入。
  * 分类（2026-12-06 用户定，2026-12-07 取消纯音乐）：中文（含粤语 + 海外华语）/ 日韩 / 欧美；
- * 2026-12-07 新增其他分类；2026-12-18 1.0.24 哥哥定：其他只放故事/相声/情感三类，
- * 文艺/曲艺/欢乐类（CNR-9 文艺之声、BRTV北京文艺、欢乐调频107.1、上海戏剧曲艺）移出，
- * 补情感电台，其他现为 13 个，内置台共 69 个；刷新拉新台时其他也只收这三类。
- * 笑话类在 Radio Browser 上一个能用的中文台都没有，不凑数；新闻台永不加入。
+ * 2026-12-07 新增其他分类；2026-12-18 1.0.24 哥哥定：其他只放故事/相声/情感，
+ * 文艺/曲艺/欢乐类移出，补情感电台；1.0.25 哥哥定其他再加 4 个国语新闻台
+ * （CAPITAL 958 自中文类移入、香港电台普通话台、警察广播电台、中广新闻网；
+ * 只国语、不听政治、不要国内的），其他现为 17 个，内置台共 72 个；
+ * 刷新拉新台时其他也只收故事/相声/情感/这 4 个新闻台，其余新闻台不加。
+ * 笑话类在 Radio Browser 上一个能用的中文台都没有，不凑数；新闻台只加上面 4 个白名单。
  * 其他分类的台不带 favicon（不往安装包里再塞 15 张 logo），显示彩色首字 tile。
  * 地域审计（2026-12-06）：56 个台逐个核查，无一属于已知墙内封禁服务或有地域限制
  * 说明，0 个因地域下架；排除机制见 BlockedStations。
@@ -180,14 +182,6 @@ object SeedStations {
             category = Station.CAT_MANDARIN,
             bitrate = 64,
             urls = listOf("https://playerservices.streamtheworld.com/api/livestream-redirect/YES933AAC.aac"), codec = "AAC+",
-        ),
-        Station(
-            uuid = "seed-capital958",
-            name = "CAPITAL 958",
-            favicon = "https://www16.mediacorp.sg/melisten/radiostation-logos/capital-958.png",
-            category = Station.CAT_MANDARIN,
-            bitrate = 48,
-            urls = listOf("https://playerservices.streamtheworld.com/api/livestream-redirect/CAPITAL958FMAAC.aac"), codec = "AAC+",
         ),
         Station(
             uuid = "seed-hao963",
@@ -480,7 +474,7 @@ object SeedStations {
             urls = listOf("https://dancewave.online/dance.mp3"), codec = "MP3",
         ),
 
-        // ---- 其他分类：只放故事 / 相声 / 情感（2026-12-18 哥哥定，其余不要加） ----
+        // ---- 其他分类：只放故事 / 相声 / 情感 / 4 个国语新闻台（2026-12-18 哥哥定，其余不要加） ----
         // 相声
         Station(
             uuid = "seed-deyun",
@@ -567,6 +561,37 @@ object SeedStations {
             urls = listOf("https://rscdn.ajmide.com/r_2951/nglive_2951.m3u8"),
         ),
 
+        // 新闻（2026-12-18 哥哥定：只加这 4 个国语新闻台，不要国内的、不听政治，其余新闻台不加）
+        Station(
+            uuid = "seed-capital958",
+            name = "CAPITAL 958",
+            favicon = "https://www16.mediacorp.sg/melisten/radiostation-logos/capital-958.png",
+            category = Station.CAT_OTHER,
+            bitrate = 48,
+            urls = listOf("https://playerservices.streamtheworld.com/api/livestream-redirect/CAPITAL958FMAAC.aac"), codec = "AAC+",
+        ),
+        Station(
+            uuid = "seed-rthk-pth",
+            name = "香港电台普通话台",
+            favicon = "https://www.rthk.hk/favicon.ico",
+            category = Station.CAT_OTHER,
+            urls = listOf("https://stm.rthk.hk/radiopth"), codec = "MP3",
+        ),
+        Station(
+            uuid = "seed-pbs-tw",
+            name = "警察广播电台",
+            favicon = "https://www.pbs.npa.gov.tw/static/images/favicon.ico",
+            category = Station.CAT_OTHER,
+            bitrate = 128,
+            urls = listOf("https://stream.pbs.gov.tw/live/PBS/playlist.m3u8"), codec = "AAC",
+        ),
+        Station(
+            uuid = "seed-bcc-news",
+            name = "中广新闻网",
+            favicon = "http://www.bcc.com.tw/images/lg1.jpg",
+            category = Station.CAT_OTHER,
+            urls = listOf("https://n03.rcs.revma.com/78fm9wyy2tzuv"), codec = "AAC",
+        ),
         // 情感
         Station(
             uuid = "seed-qinggan",

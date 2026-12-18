@@ -88,11 +88,12 @@ object RadioBrowserApi {
             // 靠 tags 的 isNonMusicTags 根本拦不住，所以台名也要查。
             if (isNewsStation(name, tags, url)) return null
             val tagList = tags.split(",").map { it.trim() }.filter { it.isNotEmpty() }
-            // 其他分类（2026-12-18 哥哥定）：只放故事/相声/情感三类，其余不要加。
+            // 其他分类（2026-12-18 哥哥定）：只放故事/相声/情感 + 4 个国语新闻台，其余不要加。
             // 注意 tags 里 "storytelling" 本身在 NON_MUSIC_TAGS 里，所以必须先判其他、
             // 再走下面的 isNonMusicTags，否则故事台会被当非音乐台丢掉。
             // 只收中文台（语言中文/粤语，或国家是中国/香港/台湾），外语故事台不收。
             val isChinese = language.contains("chinese") || language.contains("cantonese") ||
+                language.contains("mandarin") ||
                 country == "China" || country == "Hong Kong" || country == "Taiwan"
             val isOther = isChinese && isOtherAllowed(name) &&
                 tagList.none { it in MUSIC_TAGS }
@@ -152,12 +153,22 @@ object RadioBrowserApi {
         }
     }
 
-    /** 其他分类只收故事/相声/情感（2026-12-18 哥哥定）：台名命中才算，音乐台不算（如情感摇滚）。
-     *  刷新归类与读缓存清旧台（StationRepository.isExcluded）共用。 */
+    /** 其他分类只收故事/相声/情感 + 4 个国语新闻台（2026-12-18 哥哥定）：台名命中才算，
+     *  音乐台不算（如情感摇滚）。刷新归类与读缓存清旧台（StationRepository.isExcluded）共用。 */
     fun isOtherAllowed(name: String): Boolean {
+        if (isAllowedNewsStation(name)) return true
         if (name.contains("摇滚") || name.contains("音乐")) return false
         return name.contains("故事") || name.contains("评书") || name.contains("悬疑") ||
             name.contains("相声") || name.contains("情感")
+    }
+
+    /** 新闻白名单（2026-12-18 哥哥定）：只加这 4 个国语新闻台（只国语、不听政治、不要国内的），
+     *  其余新闻台一律不加。繁简/英文异名都认，刷新合并靠台名/流地址去重，不会重复。 */
+    fun isAllowedNewsStation(name: String): Boolean {
+        val n = name.lowercase().replace(" ", "")
+        return n.contains("capital958") || n.contains("普通话台") || n.contains("普通話台") ||
+            n.contains("putonghua") || n.contains("警察广播") || n.contains("警察廣播") ||
+            n.contains("中广新闻") || n.contains("中廣新聞")
     }
 
     /** 新闻判断：tags 或台名命中新闻关键词即新闻台。台名也要查——
@@ -166,6 +177,7 @@ object RadioBrowserApi {
      *  所以这里和 StationRepository.isExcluded 共用同一判断。 */
     fun isNewsStation(name: String, tagsLower: String, url: String = ""): Boolean {
         if (url.contains("wsSession=")) return true // 单次会话令牌地址永不过缓存（顺带拦下）
+        if (isAllowedNewsStation(name)) return false // 哥哥定的 4 个国语新闻台放行
         val tags = tagsLower.split(",").map { it.trim() }.filter { it.isNotEmpty() }
         if (tags.any { it in NEWS_TAGS }) return true
         val n = name.lowercase()
