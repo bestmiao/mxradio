@@ -16,7 +16,7 @@ import com.mm.radio.data.ArtworkLoader
 import com.mm.radio.player.PlayerState
 
 /**
- * My Radio 桌面插件：封面 + 台名 + 上一台/播放暂停/下一台。
+ * MX 桌面插件：封面 + 台名 + 上一台/播放暂停/下一台。
  * 点封面/台名打开 APP 主界面。
  * 状态由 RadioService 在台切换/播放状态变化时调用 updateAll() 刷新；
  * 插件自身的按钮发广播回这里，再转给 RadioService 执行。
@@ -41,7 +41,7 @@ class RadioWidgetProvider : AppWidgetProvider() {
             val station = state.station
             val views = RemoteViews(context.packageName, R.layout.widget_radio)
             if (station == null) {
-                views.setTextViewText(R.id.widget_station_name, "My Radio")
+                views.setTextViewText(R.id.widget_station_name, "MX")
                 views.setTextViewText(R.id.widget_status, "点按打开，选台收听")
                 views.setImageViewResource(R.id.widget_play_pause, R.drawable.ic_play)
                 ArtworkLoader.appIconBitmap(context)?.let {

@@ -46,7 +46,7 @@
             android:name=".tile.RadioTileService"
             android:exported="true"
             android:icon="@drawable/ic_radio_tile"
-            android:label="My Radio"
+            android:label="MX"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
@@ -59,7 +59,7 @@
         <receiver
             android:name=".widget.RadioWidgetProvider"
             android:exported="true"
-            android:label="My Radio">
+            android:label="MX">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>

@@ -15,8 +15,8 @@ android {
         applicationId = "com.mm.radio"
         minSdk = 26
         targetSdk = 35
-        versionCode = 22
-        versionName = "1.0.21"
+        versionCode = 23
+        versionName = "1.0.22"
     }
 
     buildTypes {
@@ -32,12 +32,12 @@ android {
         }
     }
 
-    // APK 文件名：my-radio-<版本号>.apk（2026-12-08 用户要求，今后每个版本都如此）
+    // APK 文件名：mx-<版本号>.apk（2026-12-08 用户要求，今后每个版本都如此）
     applicationVariants.all {
         val ver = versionName
         outputs.all {
             (this as com.android.build.gradle.internal.api.BaseVariantOutputImpl)
-                .outputFileName = "my-radio-$ver.apk"
+                .outputFileName = "mx-$ver.apk"
         }
     }
 

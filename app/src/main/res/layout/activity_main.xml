@@ -12,7 +12,7 @@
         android:layout_height="match_parent"
         android:orientation="vertical">
 
-        <!-- 顶栏：My Radio 标题 + 小字版本号（版本号贴标题底部，2026-12-07 用户确认） -->
+        <!-- 顶栏：MX 标题 + 小字版本号（版本号贴标题底部，2026-12-07 用户确认） -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

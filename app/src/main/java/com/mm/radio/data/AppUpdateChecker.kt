@@ -64,7 +64,7 @@ object AppUpdateChecker {
         return try {
             conn = (URL(API_URL).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
-                setRequestProperty("User-Agent", "My Radio")
+                setRequestProperty("User-Agent", "MX")
                 setRequestProperty("Accept", "application/vnd.github+json")
                 connectTimeout = CONNECT_TIMEOUT
                 readTimeout = READ_TIMEOUT
@@ -137,7 +137,7 @@ object AppUpdateChecker {
     ) {
         MaterialAlertDialogBuilder(activity)
             .setTitle("发现新版本")
-            .setMessage("My Radio ${release.tag} 已发布，当前版本 $current，是否现在更新？")
+            .setMessage("MX ${release.tag} 已发布，当前版本 $current，是否现在更新？")
             .setPositiveButton("更新") { _, _ -> downloadAndInstall(activity, release) }
             .setNegativeButton("以后说") { _, _ ->
                 // 记住这个版本不再提示；有更新的版本再弹
@@ -152,12 +152,12 @@ object AppUpdateChecker {
         Thread {
             try {
                 val dir = File(activity.cacheDir, "updates").apply { mkdirs() }
-                val file = File(dir, "my-radio-${release.tag}.apk")
+                val file = File(dir, "mx-${release.tag}.apk")
                 var conn: HttpURLConnection? = null
                 try {
                     conn = (URL(release.apkUrl).openConnection() as HttpURLConnection).apply {
                         requestMethod = "GET"
-                        setRequestProperty("User-Agent", "My Radio")
+                        setRequestProperty("User-Agent", "MX")
                         connectTimeout = CONNECT_TIMEOUT
                         readTimeout = 60_000
                         instanceFollowRedirects = true

@@ -1,4 +1,4 @@
-# My Radio
+# MX
 
 Android music radio app (Chinese / Japanese / Korean / Western stations).
 

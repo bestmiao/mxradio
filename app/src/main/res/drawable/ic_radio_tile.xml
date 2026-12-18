@@ -1,24 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- MX 电台下拉磁贴图标：MX 字样（系统单色 tint） -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:viewportWidth="24"
-    android:viewportHeight="24"
+    android:viewportWidth="512"
+    android:viewportHeight="512"
     android:tint="@android:color/white">
-    <!-- 广播电波：中心圆点 + 两圈弧线（下拉磁贴图标） -->
-    <path
-        android:fillColor="@android:color/white"
-        android:pathData="M12,10.5a1.5,1.5 0,1 1,0.001 0z" />
-    <path
-        android:fillColor="@android:color/transparent"
-        android:pathData="M8.5,15.5a5,5 0,0 1,0 -7M15.5,8.5a5,5 0,0 1,0 7"
-        android:strokeWidth="1.8"
-        android:strokeColor="@android:color/white"
-        android:strokeLineCap="round" />
-    <path
-        android:fillColor="@android:color/transparent"
-        android:pathData="M5.6,18.4a9,9 0,0 1,0 -12.8M18.4,5.6a9,9 0,0 1,0 12.8"
-        android:strokeWidth="1.8"
-        android:strokeColor="@android:color/white"
-        android:strokeLineCap="round" />
+    <group android:scaleX="0.72" android:scaleY="0.72" android:pivotX="256" android:pivotY="256">
+        <path android:fillColor="@android:color/white" android:pathData="M94.659375 153.3H143.659375L177.659375 233.20000000000002L211.859375 153.3H260.759375V302.6H224.359375V193.40000000000003L189.95937500000002 273.90000000000003H165.559375L131.159375 193.40000000000003V302.6H94.659375Z" />
+        <path android:fillColor="@android:color/white" android:pathData="M380.859375 226.40000000000003 432.659375 302.6H392.559375L357.659375 251.60000000000002L323.059375 302.6H282.759375L334.559375 226.40000000000003L284.759375 153.3H324.959375L357.659375 201.40000000000003L390.259375 153.3H430.659375Z" />
+    </group>
 </vector>
