@@ -12,7 +12,9 @@ import java.net.URLEncoder
 /**
  * Radio Browser API（免费，无需 key，数据库 CC0）。
  * https://www.radio-browser.info/
- * 自动更新源：启动时拉一次，每天最多刷新一次，结果存本地。
+ * 自动更新源：台单每 6 小时整点（00:00 / 06:00 / 12:00 / 18:00）刷新，
+ * 回前台/跨整点补刷（调度见 StationRepository），结果存本地。
+ * 每天一次的是查软件新版（AppUpdateChecker），不要混。
  */
 object RadioBrowserApi {
     private const val TAG = "RadioBrowserApi"
