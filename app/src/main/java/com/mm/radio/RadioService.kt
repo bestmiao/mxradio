@@ -6,6 +6,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -16,6 +17,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import androidx.core.graphics.drawable.IconCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.ForwardingPlayer
@@ -33,10 +35,12 @@ import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.TeeAudioProcessor
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
-import androidx.media3.session.DefaultMediaNotificationProvider
+import androidx.media3.session.CommandButton
+import androidx.media3.session.MediaNotification
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionResult
+import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.ListenableFuture
 import com.mm.radio.data.ArtworkLoader
 import com.mm.radio.data.RadioBrowserApi
@@ -121,6 +125,7 @@ class RadioService : MediaSessionService() {
         private const val READY_TIMEOUT_MS = 8_000L // 8 秒没 READY 就当播不了，换源（用户定：5 秒太紧、15 秒太久，8 秒正好）
         private const val ICY_REVERT_COOLDOWN_MS = 120_000L // 同一 ICY 垃圾标题 120 秒内只处理一次
         private const val CHANNEL_ID = "mxradio_playback" // 播放已结束通知的渠道
+        private const val MEDIA_CHANNEL_ID = "mxradio_media" // 媒体卡片渠道（新渠道，避开旧渠道被关/锁屏隐藏）
         private const val NOTIFY_ID_ENDED = 1003
         private const val NOTIFY_ID_FOREGROUND = 1002 // 立刻进前台的占位通知
 
@@ -192,12 +197,10 @@ class RadioService : MediaSessionService() {
             .setCallback(sessionCallback)
             .setSessionActivity(sessionIntent)
             .build()
-        val notificationProvider = DefaultMediaNotificationProvider.Builder(this)
-            .setChannelId(CHANNEL_ID)
-            .setNotificationId(NOTIFY_ID_FOREGROUND)
-            .build()
-        notificationProvider.setSmallIcon(R.mipmap.ic_launcher)
-        setMediaNotificationProvider(notificationProvider)
+        // 锁屏/下拉媒体卡（1.0.27 修）：不用 DefaultMediaNotificationProvider，
+        // 自己建 MediaStyle 通知——绑会话 token、锁屏公开、上一台/播放暂停/下一台齐全，
+        // 小图标用单色 drawable（不用 mipmap 启动图标，ColorOS 会丢卡）。
+        setMediaNotificationProvider(mediaNotificationProvider)
         registerNetworkCallback()
         Log.i(TAG, "Service created")
     }
@@ -445,6 +448,87 @@ class RadioService : MediaSessionService() {
         return list[(idx + 1) % list.size]
     }
 
+    /** 媒体卡片渠道：低重要度不响铃，锁屏公开显示。 */
+    private fun ensureMediaChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val channel = NotificationChannel(
+                MEDIA_CHANNEL_ID, "播放器", NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                setShowBadge(false)
+                lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
+            }
+            nm.createNotificationChannel(channel)
+        }
+    }
+
+    /**
+     * 自建媒体通知（1.0.27）：MediaSessionService 在播放状态/元数据变化时调用，
+     * 返回的通知由系统渲染成下拉大卡片 + 锁屏播放器。
+     */
+    @OptIn(UnstableApi::class)
+    private val mediaNotificationProvider = object : MediaNotification.Provider {
+        override fun createNotification(
+            mediaSession: MediaSession,
+            customLayout: ImmutableList<CommandButton>,
+            actionFactory: MediaNotification.ActionFactory,
+            onNotificationChangedCallback: MediaNotification.Provider.Callback,
+        ): MediaNotification {
+            ensureMediaChannel()
+            val sessionPlayer = mediaSession.player
+            val metadata = sessionPlayer.mediaMetadata
+            val title = metadata.title?.toString()?.takeIf { it.isNotEmpty() }
+                ?: currentStation?.name ?: "MX"
+            val artist = metadata.artist?.toString()?.takeIf { it.isNotEmpty() }
+                ?: currentStation?.let { "${it.category} · MX" } ?: "MX"
+            val artwork = metadata.artworkData?.let {
+                try { BitmapFactory.decodeByteArray(it, 0, it.size) } catch (e: Exception) { null }
+            }
+            val sessionIntent = PendingIntent.getActivity(
+                this@RadioService, 0, Intent(this@RadioService, MainActivity::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val playing = sessionPlayer.playWhenReady
+            val builder = NotificationCompat.Builder(this@RadioService, MEDIA_CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_radio_tile)
+                .setContentTitle(title)
+                .setContentText(artist)
+                .setContentIntent(sessionIntent)
+                .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .setOngoing(playing)
+                .setOnlyAlertOnce(true)
+                .setShowWhen(false)
+                .addAction(actionFactory.createMediaAction(
+                    mediaSession,
+                    IconCompat.createWithResource(this@RadioService, R.drawable.ic_skip_previous),
+                    "上一台", Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM))
+                .addAction(actionFactory.createMediaAction(
+                    mediaSession,
+                    IconCompat.createWithResource(
+                        this@RadioService,
+                        if (playing) R.drawable.ic_pause else R.drawable.ic_play),
+                    if (playing) "暂停" else "播放", Player.COMMAND_PLAY_PAUSE))
+                .addAction(actionFactory.createMediaAction(
+                    mediaSession,
+                    IconCompat.createWithResource(this@RadioService, R.drawable.ic_skip_next),
+                    "下一台", Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM))
+                .setStyle(
+                    androidx.media.app.NotificationCompat.MediaStyle()
+                        .setMediaSession(mediaSession.platformToken)
+                        .setShowActionsInCompactView(0, 1, 2)
+                )
+            if (artwork != null) builder.setLargeIcon(artwork)
+            return MediaNotification(NOTIFY_ID_FOREGROUND, builder.build())
+        }
+
+        override fun handleCustomCommand(
+            mediaSession: MediaSession,
+            action: String,
+            extras: android.os.Bundle,
+        ): Boolean = false
+    }
+
     /**
      * 立刻进前台（冷启动保护）：
      * startForegroundService 起服务后，系统只给约 5 秒让服务调 startForeground；
@@ -469,14 +553,24 @@ class RadioService : MediaSessionService() {
                 this, 0, intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            val n = NotificationCompat.Builder(this, CHANNEL_ID)
-                .setSmallIcon(R.mipmap.ic_launcher)
+            ensureMediaChannel()
+            val builder = NotificationCompat.Builder(this, MEDIA_CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_radio_tile)
                 .setContentTitle(name)
                 .setContentText("正在播放")
                 .setContentIntent(pi)
+                .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setOngoing(true)
-                .build()
-            startForeground(NOTIFY_ID_FOREGROUND, n)
+                .setOnlyAlertOnce(true)
+                .setShowWhen(false)
+            mediaSession?.let {
+                builder.setStyle(
+                    androidx.media.app.NotificationCompat.MediaStyle()
+                        .setMediaSession(it.platformToken)
+                )
+            }
+            startForeground(NOTIFY_ID_FOREGROUND, builder.build())
         } catch (e: Exception) {
             Log.w(TAG, "promote to foreground failed: ${e.message}")
         }

@@ -15,8 +15,8 @@ android {
         applicationId = "com.mm.radio"
         minSdk = 26
         targetSdk = 35
-        versionCode = 27
-        versionName = "1.0.26"
+        versionCode = 28
+        versionName = "1.0.27"
     }
 
     buildTypes {
@@ -70,4 +70,5 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:1.7.1")
     implementation("androidx.media3:media3-exoplayer-hls:1.7.1")
     implementation("androidx.media3:media3-session:1.7.1")
+    implementation("androidx.media:media:1.7.0") // MediaStyle 媒体卡片（1.0.27）
 }
